@@ -19,7 +19,7 @@ from app.utils.security import decode_token
 # }
 # oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")  #this is to run the dummy endpoint
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
 
 
 

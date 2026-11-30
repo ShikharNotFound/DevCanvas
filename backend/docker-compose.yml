@@ -1,14 +1,21 @@
-version: '3.8'
 services:
   db:
-    image: postgres:16
+    image: postgres:17              # pinned major version so the data volume layout stays stable
+    container_name: devcanvas-db
+    restart: unless-stopped
     environment:
       POSTGRES_USER: devcanvas
-      POSTGRES_PASSWORD: devcanvas
+      POSTGRES_PASSWORD: devpass123  # dev only; never reuse this anywhere real
       POSTGRES_DB: devcanvas
     ports:
-      - "5432:5432"
+      - "5433:5432"                  # host:container. 5433 avoids a clash with Windows Postgres on 5432
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data   # keeps your data when the container is removed
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devcanvas -d devcanvas"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
-  postgres_data:
+  pgdata:
