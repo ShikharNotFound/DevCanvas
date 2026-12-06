@@ -1,135 +1,298 @@
+"""
+llm.py - provider layer for DevCanvas.
+
+Public API
+----------
+get_llm(role)                      -> LLMClient
+LLMClient.generate(...)            -> LLMResult   (text + truncated flag + token usage)
+LLMClient.complete(...)            -> str         (backward-compatible helper for older agents)
+
+Environment
+-----------
+{ROLE}_PROVIDER / LLM_PROVIDER     groq | openai | anthropic | gemini | ollama | echo   (default: groq)
+{ROLE}_MODEL    / LLM_MODEL        model name (provider default used if unset)
+LLM_TIMEOUT                        per-request timeout in seconds            (default 120)
+LLM_SDK_RETRIES                    SDK-level retries for 429/5xx             (default 2)
+LLM_MAX_TOKENS                     default max output tokens                 (default 8192)
+
+Verify the default model names below against your provider's current model list.
+"""
+from __future__ import annotations
+
 import os
-from abc import ABC,abstractmethod
+import re
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from typing import Callable, Optional
+
 from dotenv import load_dotenv
-from functools import lru_cache
 
 load_dotenv()
 
+DEFAULT_TIMEOUT = float(os.getenv("LLM_TIMEOUT", "120"))
+DEFAULT_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "8192"))
+SDK_MAX_RETRIES = int(os.getenv("LLM_SDK_RETRIES", "2"))
 
+JSON_HINT = "\n\nRespond with a single valid JSON object and nothing else (no prose, no markdown fences)."
+
+
+# ── Errors & results ─────────────────────────────────────────────────────────
+class LLMError(Exception):
+    """Raised for any provider failure. `retryable` tells callers whether trying again can help."""
+
+    def __init__(self, message: str, retryable: bool = False):
+        super().__init__(message)
+        self.retryable = retryable
+
+
+@dataclass
+class LLMResult:
+    text: str
+    truncated: bool = False                       # True if the model hit the output-token limit
+    usage: dict = field(default_factory=dict)     # {"input_tokens": int, "output_tokens": int}
+
+    @property
+    def total_tokens(self) -> int:
+        return int(self.usage.get("input_tokens", 0)) + int(self.usage.get("output_tokens", 0))
+
+
+def _classify(exc: Exception) -> LLMError:
+    status = getattr(exc, "status_code", None)
+    name = type(exc).__name__.lower()
+    retryable = (
+        status in (408, 409, 429)
+        or (isinstance(status, int) and status >= 500)
+        or "timeout" in name
+        or "connection" in name
+    )
+    return LLMError(f"{type(exc).__name__}: {exc}", retryable=retryable)
+
+
+def _require_env(name: str) -> str:
+    value = os.getenv(name, "").strip()
+    if not value:
+        raise RuntimeError(f"{name} is not set. Add it to your .env file.")
+    return value
+
+
+# ── Base class ───────────────────────────────────────────────────────────────
 class LLMClient(ABC):
+    model: str = "unknown"
+
     @abstractmethod
+    async def generate(
+        self,
+        system: str,
+        user: str,
+        temperature: Optional[float] = 0.2,
+        json_mode: bool = False,
+        max_tokens: Optional[int] = None,
+    ) -> LLMResult:
+        ...
+
     async def complete(
         self,
         system: str,
         user: str,
-        temperature: float = 0.2,
+        temperature: Optional[float] = 0.2,
         json_mode: bool = False,
-    )-> str : 
-        ...
+        max_tokens: Optional[int] = None,
+    ) -> str:
+        """Backward-compatible: returns only the text. Prefer generate() so you can see truncation."""
+        result = await self.generate(system, user, temperature, json_mode, max_tokens)
+        return result.text
 
 
-
-class OpenAICompatibilityClient(LLMClient):
-    def __init__(self,base_url: str, api_key : str ,model: str):
+# ── OpenAI-compatible (OpenAI, Groq, Gemini, Ollama) ────────────────────────
+class OpenAICompatibleClient(LLMClient):
+    def __init__(self, base_url: str, api_key: str, model: str, token_param: str = "max_tokens"):
         from openai import AsyncOpenAI
-        self._client = AsyncOpenAI(base_url = base_url, api_key = api_key)
-        self._model = model
 
-    async def complete(self, system, user, temperature=0.2, json_mode=False):
-        kwargs = {
-            "model": self._model,
+        self._client = AsyncOpenAI(
+            base_url=base_url,
+            api_key=api_key,
+            timeout=DEFAULT_TIMEOUT,
+            max_retries=SDK_MAX_RETRIES,
+        )
+        self.model = model
+        self._token_param = token_param  # newer OpenAI models want "max_completion_tokens"
+
+    async def generate(self, system, user, temperature=0.2, json_mode=False, max_tokens=None) -> LLMResult:
+        sys_msg = system + (JSON_HINT if json_mode else "")
+        kwargs: dict = {
+            "model": self.model,
             "messages": [
-                {"role": "system", "content": system},
+                {"role": "system", "content": sys_msg},
                 {"role": "user", "content": user},
             ],
-            "temperature": temperature,
-            
+            self._token_param: max_tokens or DEFAULT_MAX_TOKENS,
         }
+        if temperature is not None:
+            kwargs["temperature"] = temperature
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
 
-        resp = await self._client.chat.completions.create(**kwargs)
-        return resp.choices[0].message.content
+        try:
+            resp = await self._client.chat.completions.create(**kwargs)
+        except Exception as exc:
+            # Some providers/models reject response_format. The JSON hint is already in the
+            # prompt, so retry once without it.
+            if json_mode and getattr(exc, "status_code", None) == 400:
+                kwargs.pop("response_format", None)
+                try:
+                    resp = await self._client.chat.completions.create(**kwargs)
+                except Exception as exc2:
+                    raise _classify(exc2) from exc2
+            else:
+                raise _classify(exc) from exc
+
+        if not resp.choices:
+            raise LLMError("provider returned no choices", retryable=True)
+        choice = resp.choices[0]
+        text = choice.message.content
+        if not text or not text.strip():
+            raise LLMError(f"empty response (finish_reason={choice.finish_reason})", retryable=True)
+
+        usage = {}
+        if getattr(resp, "usage", None):
+            usage = {
+                "input_tokens": resp.usage.prompt_tokens or 0,
+                "output_tokens": resp.usage.completion_tokens or 0,
+            }
+        return LLMResult(text=text, truncated=(choice.finish_reason == "length"), usage=usage)
 
 
-
+# ── Anthropic ────────────────────────────────────────────────────────────────
 class AnthropicClient(LLMClient):
-    def __init__(self, api_key: str, model: str, max_tokens: int = 8192):
+    def __init__(self, api_key: str, model: str, max_tokens: int = DEFAULT_MAX_TOKENS):
         from anthropic import AsyncAnthropic
-        self._client = AsyncAnthropic(api_key=api_key)
-        self._model = model
+
+        self._client = AsyncAnthropic(api_key=api_key, timeout=DEFAULT_TIMEOUT, max_retries=SDK_MAX_RETRIES)
+        self.model = model
         self._max_tokens = max_tokens
 
-    async def complete(self, system, user, temperature=0.2, json_mode=False):
-        resp = await self._client.messages.create(
-            model=self._model,
-            system=system,
-            messages=[{"role": "user", "content": user}],
-            temperature=temperature,
-            max_tokens=self._max_tokens,
-        )
-        return resp.content[0].text
+    async def generate(self, system, user, temperature=0.2, json_mode=False, max_tokens=None) -> LLMResult:
+        kwargs: dict = {
+            "model": self.model,
+            "system": system + (JSON_HINT if json_mode else ""),
+            "messages": [{"role": "user", "content": user}],
+            "max_tokens": max_tokens or self._max_tokens,
+        }
+        if temperature is not None:
+            kwargs["temperature"] = temperature
+
+        try:
+            resp = await self._client.messages.create(**kwargs)
+        except Exception as exc:
+            raise _classify(exc) from exc
+
+        text = "".join(b.text for b in resp.content if getattr(b, "type", None) == "text")
+        if not text.strip():
+            raise LLMError(f"empty response (stop_reason={resp.stop_reason})", retryable=True)
+
+        usage = {}
+        if getattr(resp, "usage", None):
+            usage = {
+                "input_tokens": resp.usage.input_tokens or 0,
+                "output_tokens": resp.usage.output_tokens or 0,
+            }
+        return LLMResult(text=text, truncated=(resp.stop_reason == "max_tokens"), usage=usage)
 
 
+# ── Echo (offline smoke tests) ───────────────────────────────────────────────
+class EchoClient(LLMClient):
+    """No network. Returns a tiny but valid plan / file so the whole pipeline can be exercised."""
 
-class EchoClient(LLMClient) :
-    async def complete(self, system, user, temperature=0.2, json_mode=False):
-        preview = user[:120].replace("\n"," ")
+    model = "echo"
 
-        if json_mode :
-            return '{"files" : [], "summary" : "Echo client - no real LLM used. "}'
-        return f"[Echo] system_len = {len(system)} user_review = {preview!r}"
+    async def generate(self, system, user, temperature=0.2, json_mode=False, max_tokens=None) -> LLMResult:
+        if json_mode:
+            text = (
+                '{"files": ['
+                '{"path": "README.md", "purpose": "Project readme", "exports": [], "depends_on": []},'
+                '{"path": "src/util.py", "purpose": "Helpers", "exports": ["add"], "depends_on": []},'
+                '{"path": "src/main.py", "purpose": "Entry point", "exports": ["main"], "depends_on": ["src/util.py"]},'
+                '{"path": ".env.example", "purpose": "Env template", "exports": [], "depends_on": []}'
+                "]}"
+            )
+            return LLMResult(text=text, usage={"input_tokens": len(user) // 4, "output_tokens": 80})
+
+        match = re.search(r"Write the complete file:\s*(\S+)", user)
+        path = match.group(1) if match else ""
+        if path.endswith(".py"):
+            body = (
+                "def add(a, b):\n    return a + b\n"
+                if path.endswith("util.py")
+                else "from .util import add\n\n\ndef main():\n    return add(1, 2)\n"
+            )
+        elif path.endswith(".json"):
+            body = "{}\n"
+        elif path.endswith(".example"):
+            body = "API_KEY=your-api-key-here\n"
+        else:
+            body = f"# Echo output for {path}\n"
+        return LLMResult(text=body, usage={"input_tokens": len(user) // 4, "output_tokens": len(body) // 4})
 
 
+# ── Factory ──────────────────────────────────────────────────────────────────
+def _groq(model):
+    return OpenAICompatibleClient(
+        "https://api.groq.com/openai/v1", _require_env("GROQ_API_KEY"), model or "openai/gpt-oss-120b"
+    )
 
 
+def _openai(model):
+    return OpenAICompatibleClient(
+        "https://api.openai.com/v1", _require_env("OPENAI_API_KEY"), model or "gpt-4o-mini",
+        token_param="max_completion_tokens",
+    )
 
-@lru_cache(maxsize=None)  # <-- ADD THIS
-def get_llm(role : str = "default") -> LLMClient :
+
+def _anthropic(model):
+    return AnthropicClient(_require_env("ANTHROPIC_API_KEY"), model or "claude-sonnet-4-5")
+
+
+def _gemini(model):
+    return OpenAICompatibleClient(
+        "https://generativelanguage.googleapis.com/v1beta/openai",
+        _require_env("GEMINI_API_KEY"),
+        model or "gemini-2.5-flash",
+    )
+
+
+def _ollama(model):
+    return OpenAICompatibleClient("http://localhost:11434/v1", "ollama", model or "qwen2.5-coder:7b")
+
+
+def _echo(model):
+    return EchoClient()
+
+
+_PROVIDERS: dict[str, Callable[[Optional[str]], LLMClient]] = {
+    "groq": _groq,
+    "openai": _openai,
+    "anthropic": _anthropic,
+    "gemini": _gemini,
+    "ollama": _ollama,
+    "echo": _echo,
+}
+
+
+def get_llm(role: str = "default") -> LLMClient:
+    """
+    Build a client for `role`. Not cached on purpose: clients are cheap, and a cached async
+    client reused across event loops (asyncio.run twice, LangGraph + CLI) can raise
+    'Event loop is closed'. Env changes are also picked up immediately.
+    """
     role_key = role.upper()
+    provider = (os.getenv(f"{role_key}_PROVIDER") or os.getenv("LLM_PROVIDER") or "groq").strip().lower()
+    model = (os.getenv(f"{role_key}_MODEL") or os.getenv("LLM_MODEL") or "").strip() or None
 
-    provider = (
-        os.getenv(f"{role_key}_PROVIDER")
-        or os.getenv("LLM_PROVIDER","groq")
-    )
-    
-
-    model = (
-        os.getenv(f"{role_key}_MODEL")
-        or os.getenv("LLM_MODEL")
-    )
+    factory = _PROVIDERS.get(provider)
+    if factory is None:
+        raise ValueError(f"Unknown provider {provider!r}. Supported: {', '.join(sorted(_PROVIDERS))}.")
+    return factory(model)
 
 
-    if provider == "echo" : 
-        return EchoClient()
-
-
-    if provider == "groq" :
-        return OpenAICompatibilityClient(
-            base_url="https://api.groq.com/openai/v1",
-            api_key=os.getenv("GROQ_API_KEY", ""),
-            model=model or "openai/gpt-oss-120b",
-        )
-
-    if provider == "openai" :
-         return OpenAICompatibilityClient(
-            base_url="https://api.openai.com/v1",
-            api_key=os.getenv("OPENAI_API_KEY", ""),
-            model=model or "gpt-4o-mini",
-        )
-
-
-    if provider == "anthropic":
-        return AnthropicClient(
-            api_key=os.getenv("ANTHROPIC_API_KEY", ""),
-            model=model or "claude-sonnet-4-5",
-        )
-    
-    if provider == "gemini":
-        return OpenAICompatibilityClient(
-            base_url="https://generativelanguage.googleapis.com/v1beta/openai",
-            api_key=os.getenv("GEMINI_API_KEY", ""),
-            model=model or "gemini-3.8-flash",
-        )
-
-    if provider == "ollama":
-        return OpenAICompatibilityClient(
-            base_url="http://localhost:11434/v1",
-            api_key="ollama",
-            model=model or "qwen2.5-coder:7b",
-        )
-
-    raise ValueError(
-        f"Unknown provider '{provider}'. "
-        f"Supported: groq, openai, anthropic, ollama, echo."
-    )
+# Backward-compatible alias for the old (misspelled) class name.
+OpenAICompatibilityClient = OpenAICompatibleClient
