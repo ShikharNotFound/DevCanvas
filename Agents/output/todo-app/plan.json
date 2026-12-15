@@ -1,0 +1,157 @@
+{
+  "files": [
+    {
+      "path": "README.md",
+      "purpose": "Project overview, setup instructions, and architectural documentation.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "backend/requirements.txt",
+      "purpose": "Python dependency list with pinned versions for FastAPI, SQLModel, and Uvicorn.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "backend/.env.example",
+      "purpose": "Template for backend environment variables including DATABASE_URL.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "backend/app/__init__.py",
+      "purpose": "Initializes the backend app as a Python package.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "backend/app/models.py",
+      "purpose": "Defines the Task SQLModel entity for database persistence.",
+      "exports": [
+        "Task"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "backend/app/schemas.py",
+      "purpose": "Pydantic models for API request validation and response serialization.",
+      "exports": [
+        "TaskCreate",
+        "TaskUpdate"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "backend/app/database.py",
+      "purpose": "Configures the SQLite engine and provides database session management.",
+      "exports": [
+        "engine",
+        "get_session"
+      ],
+      "depends_on": [
+        "backend/app/models.py"
+      ]
+    },
+    {
+      "path": "backend/app/main.py",
+      "purpose": "FastAPI entrypoint containing REST routes and application lifecycle logic.",
+      "exports": [
+        "app"
+      ],
+      "depends_on": [
+        "backend/app/database.py",
+        "backend/app/models.py",
+        "backend/app/schemas.py"
+      ]
+    },
+    {
+      "path": "frontend/package.json",
+      "purpose": "Node.js project configuration, scripts, and dependencies for React and Vite.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/tsconfig.json",
+      "purpose": "TypeScript compiler configuration for the frontend project.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/vite.config.ts",
+      "purpose": "Vite build tool configuration.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/tailwind.config.js",
+      "purpose": "Tailwind CSS utility class configuration.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/postcss.config.js",
+      "purpose": "PostCSS configuration for processing Tailwind CSS.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/index.html",
+      "purpose": "Main HTML entry point for the React application.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/.env.example",
+      "purpose": "Template for frontend environment variables including VITE_API_URL.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/src/index.css",
+      "purpose": "Global styles and Tailwind CSS directives.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/src/types.ts",
+      "purpose": "TypeScript interfaces for Task objects and API responses.",
+      "exports": [
+        "Task"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/src/api.ts",
+      "purpose": "Axios or Fetch client functions for interacting with the FastAPI backend.",
+      "exports": [
+        "getTasks",
+        "createTask",
+        "updateTask",
+        "deleteTask"
+      ],
+      "depends_on": [
+        "frontend/src/types.ts"
+      ]
+    },
+    {
+      "path": "frontend/src/App.tsx",
+      "purpose": "Main React component managing task state and UI layout.",
+      "exports": [
+        "default"
+      ],
+      "depends_on": [
+        "frontend/src/api.ts",
+        "frontend/src/types.ts"
+      ]
+    },
+    {
+      "path": "frontend/src/main.tsx",
+      "purpose": "React application mount point and strict mode wrapper.",
+      "exports": [],
+      "depends_on": [
+        "frontend/src/App.tsx",
+        "frontend/src/index.css"
+      ]
+    }
+  ]
+}

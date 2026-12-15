@@ -3,77 +3,99 @@ import asyncio
 from typing import TypedDict
 from langgraph.graph import StateGraph, START, END
 
-# 1. Import your refactored agent functions
+# Agent entry points
 from pm_agent import run_pm_agent
 from architect_agent import run_architect_agent
 from developer_agent import run_developer_agent
-from output_store import slugify
+from gate import run_gate
+from fixer import run_fixer_agent
+from output_store import unique_slug
 
 
-
-# 2. Define the Shared State
+# ── Shared state ─────────────────────────────────────────────────────────────
 class DevCanvasState(TypedDict):
     project_slug: str
     description: str
     prd_path: str
     sdd_path: str
     code_path: str
+    gate_passed: bool
 
 
-
-# 3. Define the Nodes (The Wrappers)
+# ── Nodes ────────────────────────────────────────────────────────────────────
 async def pm_node(state: DevCanvasState):
     print("--- Running PM Agent ---")
     prd_path = await run_pm_agent(state["project_slug"], state["description"])
-    return {"prd_path": prd_path} # Return only the update
+    return {"prd_path": prd_path}
+
 
 async def architect_node(state: DevCanvasState):
     print("--- Running Architect Agent ---")
     sdd_path = await run_architect_agent(state["project_slug"])
     return {"sdd_path": sdd_path}
 
+
 async def developer_node(state: DevCanvasState):
     print("--- Running Developer Agent ---")
     code_path = await run_developer_agent(state["project_slug"])
     return {"code_path": code_path}
 
-# 4. Build the Graph
+
+async def gate_node(state: DevCanvasState):
+    print("--- Running Gate ---")
+    report = await run_gate(state["project_slug"])
+    print(report.summary())
+    return {"gate_passed": report.passed}
+
+
+async def fixer_node(state: DevCanvasState):
+    print("--- Running Fixer ---")
+    # run_fixer_agent raises RuntimeError if the gate still fails after all rounds.
+    code_path = await run_fixer_agent(state["project_slug"])
+    return {"code_path": code_path}
+
+
+# ── Graph ────────────────────────────────────────────────────────────────────
 workflow = StateGraph(DevCanvasState)
 
-# Add the nodes
 workflow.add_node("pm", pm_node)
 workflow.add_node("architect", architect_node)
 workflow.add_node("developer", developer_node)
+workflow.add_node("gate", gate_node)
+workflow.add_node("fixer", fixer_node)
 
-# Connect the nodes in a straight line
 workflow.add_edge(START, "pm")
 workflow.add_edge("pm", "architect")
 workflow.add_edge("architect", "developer")
-workflow.add_edge("developer", END)
+workflow.add_edge("developer", "gate")
+workflow.add_conditional_edges(
+    "gate",
+    lambda s: "fixer" if not s["gate_passed"] else END,
+    {"fixer": "fixer", END: END},
+)
+workflow.add_edge("fixer", END)
 
-# Compile the graph into a runnable app
 app = workflow.compile()
 
-# 5. The Entry Point
+
+# ── Entry point ──────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     print("🚀 Starting DevCanvas Pipeline")
-    
-    # Get initial input from the user
+
     project_name = input("Project name (e.g. 'My App'): ")
-    project_slug = slugify(project_name)
+    project_slug = unique_slug(project_name)
     description = input("Describe your software: ")
-    
-    # Define the initial state
-    initial_state = {
+
+    initial_state: DevCanvasState = {
         "project_slug": project_slug,
         "description": description,
         "prd_path": "",
         "sdd_path": "",
-        "code_path": ""
+        "code_path": "",
+        "gate_passed": False,
     }
-    
-    # Run the graph
+
     final_state = asyncio.run(app.ainvoke(initial_state))
-    
+
     print("\n✅ Pipeline Complete!")
     print(f"Final code is in: {final_state['code_path']}")

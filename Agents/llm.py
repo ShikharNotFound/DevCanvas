@@ -240,6 +240,20 @@ def _groq(model):
         "https://api.groq.com/openai/v1", _require_env("GROQ_API_KEY"), model or "openai/gpt-oss-120b"
     )
 
+def _nvidia(model):
+    return OpenAICompatibleClient(
+        "https://integrate.api.nvidia.com/v1",
+        _require_env("NVIDIA_API_KEY"),
+        model or "qwen/qwen3-coder-480b-a35b-instruct",
+    )
+
+
+def _freellmapi(model):
+    return OpenAICompatibleClient(
+        os.getenv("FREELLMAPI_BASE_URL", "http://localhost:3001/v1").strip(),
+        _require_env("FREELLMAPI_API_KEY"),
+        model or "auto",
+    )
 
 def _openai(model):
     return OpenAICompatibleClient(
@@ -275,6 +289,8 @@ _PROVIDERS: dict[str, Callable[[Optional[str]], LLMClient]] = {
     "gemini": _gemini,
     "ollama": _ollama,
     "echo": _echo,
+    "nvidia": _nvidia,
+    "freellmapi":_freellmapi,
 }
 
 

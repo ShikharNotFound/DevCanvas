@@ -1,0 +1,95 @@
+{
+  "passed": true,
+  "error": null,
+  "commands": {
+    "backend_install": "pip install -r backend/requirements.txt",
+    "backend_import_check": "cd backend && python -c \"from app.main import app\"",
+    "backend_test": "cd backend && pytest",
+    "backend_run": "cd backend && uvicorn app.main:app --reload --port 8000",
+    "frontend_install": "cd frontend && npm install",
+    "frontend_typecheck": "cd frontend && npx tsc --noEmit",
+    "frontend_test": "cd frontend && npm test",
+    "frontend_build": "cd frontend && npm run build",
+    "frontend_run": "cd frontend && npm run dev"
+  },
+  "steps": [
+    {
+      "key": "backend_install",
+      "stack": "backend",
+      "command": "pip install -r backend/requirements.txt",
+      "status": "passed",
+      "exit_code": 0,
+      "seconds": 2.7204194000005373,
+      "output": "Requirement already satisfied: fastapi==0.104.1 in C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\.gate_venv\\Lib\\site-packages (from -r backend/requirements.txt (line 1)) (0.104.1)\nRequirement already satisfied: sqlmodel==0.0.16 in C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\.gate_venv\\Lib\\site-packages (from -r backend/requirements.txt (line 2)) (0.0.16)\nRequirement already satisfied: uvicorn==0.24.0 in C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\.gate_venv\\Lib\\site-packages (from -r backend/requirements.txt (line 3)) (0.24.0)\nRequirement already satisfied: anyio<4.0.0,>=3.7.1 in C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\.gate_venv\\Lib\\site-packages (from fastapi==0.104.1->-r backend/requirements.txt (line 1)) (3.7.1)\nRequirement already satisfied: pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4 in C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\.gate_venv\\Lib\\site-packages (from fastapi==0.104.1->-r backend/requirements.txt (line 1)) (2.14.4)\nRequirement already satisfied: starlette<0.28.0,>=0.27.0 in C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\.gate_venv\\Lib\\site-packages (from fastapi==0.104.1->-r backend/requirements.txt (line 1)) (0.27.0)\nRequirement already satisfied: typing-extensions>=4.8.0 in C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\.gate_venv\\Lib\\site-packages (from fastapi==0.104.1->-r backend/requirements.txt (line 1)) (4.16.0)\nRequirement already satisfied: SQLAlchemy<2.1.0,>=2.0.0 in C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\.gate_venv\\Lib\\site-packages (from sqlmodel==0.0.16->-r backend/requirements.txt (line 2)) (2.0.59)\nRequirement already satisfied: click>=7.0 in C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\.gate_venv\\Lib\\site-packages (from uvicorn==0.24.0->-r backend/requirements.txt (line 3)) (8.5.1)\nRequirement already satisfied: h11>=0.8 in C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\.gate_venv\\Lib\\site-packages (from uvicorn==0.24.0->-r backend/requirements.txt (line 3)) (0.16.0)\nRequirement already satisfied: idna>=2.8 in C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\.gate_venv\\Lib\\site-packages (from anyio<4.0.0,>=3.7.1->fastapi==0.104.1->-r backend/requirements.txt (line 1)) (3.22)\nRequirement already satisfied: sniffio>=1.1 in C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\.gate_venv\\Lib\\site-packages (from anyio<4.0.0,>=3.7.1->fastapi==0.104.1->-r backend/requirements.txt (line 1)) (1.3.1)\nRequirement already satisfied: annotated-types>=0.6.0 in C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\.gate_venv\\Lib\\site-packages (from pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4->fastapi==0.104.1->-r backend/requirements.txt (line 1)) (0.8.0)\nRequirement already satisfied: pydantic-core==2.50.5 in C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\.gate_venv\\Lib\\site-packages (from pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4->fastapi==0.104.1->-r backend/requirements.txt (line 1)) (2.50.5)\nRequirement already satisfied: typing-inspection>=0.4.4 in C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\.gate_venv\\Lib\\site-packages (from pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4->fastapi==0.104.1->-r backend/requirements.txt (line 1)) (0.4.5)\nRequirement already satisfied: greenlet>=1 in C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\.gate_venv\\Lib\\site-packages (from SQLAlchemy<2.1.0,>=2.0.0->sqlmodel==0.0.16->-r backend/requirements.txt (line 2)) (3.5.6)",
+      "reason": "",
+      "suspect_files": []
+    },
+    {
+      "key": "backend_import_check",
+      "stack": "backend",
+      "command": "cd backend && python -c \"from app.main import app\"",
+      "status": "passed",
+      "exit_code": 0,
+      "seconds": 2.283319999998639,
+      "output": "",
+      "reason": "",
+      "suspect_files": []
+    },
+    {
+      "key": "backend_test",
+      "stack": "backend",
+      "command": "cd backend && pytest",
+      "status": "skipped",
+      "exit_code": 5,
+      "seconds": 3.658496700001706,
+      "output": "============================= test session starts =============================\nplatform win32 -- Python 3.14.6, pytest-9.2.0, pluggy-1.7.0\nrootdir: C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\code\\backend\nplugins: anyio-4.14.2, langsmith-0.14.16\ncollected 0 items\n\n============================== warnings summary ===============================\n..\\..\\..\\..\\..\\myenv\\Lib\\site-packages\\anyio\\pytest_plugin.py:14\n  C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\myenv\\Lib\\site-packages\\anyio\\pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.\n  The CallSpec2 alias will be removed in pytest 10.\n  Update imports to use CallSpec instead.\n  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed\n    from _pytest.python import CallSpec2\n\n..\\..\\..\\..\\..\\myenv\\Lib\\site-packages\\langsmith\\_internal\\_beta_decorator.py:92: 13 warnings\n  C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\myenv\\Lib\\site-packages\\langsmith\\_internal\\_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead\n    if asyncio.iscoroutinefunction(func):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n============================ 14 warnings in 0.01s =============================",
+      "reason": "no tests found",
+      "suspect_files": []
+    },
+    {
+      "key": "frontend_install",
+      "stack": "frontend",
+      "command": "cd frontend && npm install",
+      "status": "passed",
+      "exit_code": 0,
+      "seconds": 2.160262100002001,
+      "output": "up to date in 2s\nnpm warn install-scripts 1 package has install scripts not yet covered by allowScripts:\nnpm warn install-scripts   esbuild@0.19.12 (postinstall: node install.js)\nnpm warn install-scripts\nnpm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.",
+      "reason": "",
+      "suspect_files": []
+    },
+    {
+      "key": "frontend_typecheck",
+      "stack": "frontend",
+      "command": "cd frontend && npx tsc --noEmit",
+      "status": "passed",
+      "exit_code": 0,
+      "seconds": 3.504376599998068,
+      "output": "",
+      "reason": "",
+      "suspect_files": []
+    },
+    {
+      "key": "frontend_test",
+      "stack": "frontend",
+      "command": "cd frontend && npm test",
+      "status": "skipped",
+      "exit_code": 1,
+      "seconds": 2.23636279999846,
+      "output": "> personal-todo-frontend@0.0.0 test\n> vitest\n\nThe CJS build of Vite's Node API is deprecated. See https://vitejs.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.\n\n RUN  v1.6.0 C:/Users/Shikhar/Desktop/DevCanvas/DevCanvas/Agents/output/todo-app/code/frontend\n\ninclude: **/*.{test,spec}.?(c|m)[jt]s?(x)\nexclude:  **/node_modules/**, **/dist/**, **/cypress/**, **/.{idea,git,cache,output,temp}/**, **/{karma,rollup,webpack,vite,vitest,jest,ava,babel,nyc,cypress,tsup,build,eslint,prettier}.config.*\nwatch exclude:  **/node_modules/**, **/dist/**\n\nNo test files found, exiting with code 1",
+      "reason": "no tests found",
+      "suspect_files": []
+    },
+    {
+      "key": "frontend_build",
+      "stack": "frontend",
+      "command": "cd frontend && npm run build",
+      "status": "passed",
+      "exit_code": 0,
+      "seconds": 3.8466183000018646,
+      "output": "> personal-todo-frontend@0.0.0 build\n> vite build\n\nThe CJS build of Vite's Node API is deprecated. See https://vitejs.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.\nvite v5.0.0 building for production...\ntransforming...\n(node:36336) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Shikhar/Desktop/DevCanvas/DevCanvas/Agents/output/todo-app/code/frontend/postcss.config.js is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add \"type\": \"module\" to \\\\?\\C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\todo-app\\code\\frontend\\package.json.\n(Use `node --trace-warnings ...` to show where the warning was created)\n\u2713 33 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                   0.39 kB \u2502 gzip:  0.28 kB\ndist/assets/index-i6VL4Wx0.css    8.97 kB \u2502 gzip:  2.52 kB\ndist/assets/index-BuQQvGc_.js   146.66 kB \u2502 gzip: 47.76 kB\n\u2713 built in 2.09s",
+      "reason": "",
+      "suspect_files": []
+    }
+  ],
+  "environment": ""
+}

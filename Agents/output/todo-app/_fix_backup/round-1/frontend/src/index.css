@@ -1,0 +1,33 @@
+I'll analyze the task. I need to write `frontend/src/index.css` which contains global styles and Tailwind CSS directives.
+
+Looking at the SDD, the project uses Tailwind CSS 3.3.5. The standard Tailwind CSS setup requires three `@tailwind` directives (base, components, utilities) plus any custom global styles.
+
+Let me check the manifest for related files to ensure consistency:
+- `frontend/tailwind.config.js` - Tailwind configuration
+- `frontend/postcss.config.js` - PostCSS configuration
+- `frontend/src/main.tsx` - React entrypoint (likely imports this CSS)
+
+The file should contain the standard Tailwind directives and any base global styles. Since this is a to-do list app, I'll keep it clean with the Tailwind directives and minimal global resets.
+
+```css
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -moz-tab-size: 4;
+    tab-size: 4;
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+      'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif,
+      'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+  }
+
+  body {
+    @apply bg-gray-50 text-gray-900 antialiased;
+    min-height: 100vh;
+    margin: 0;
+  }
+}
+```

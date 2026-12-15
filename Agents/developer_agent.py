@@ -1,5 +1,5 @@
 """
-developer.py - DevCanvas Developer Agent
+developer_agent.py - DevCanvas Developer Agent
 
 Pipeline:  plan -> (review) -> generate in dependency order -> validate/repair -> cross-check
            -> (review) -> stage -> atomic swap into <project>/code
