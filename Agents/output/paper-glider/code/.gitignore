@@ -1,0 +1,22 @@
+# dependencies
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# secrets & local config
+.env
+.env.*
+!.env.example
+
+# build output
+dist/
+build/
+.next/
+coverage/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

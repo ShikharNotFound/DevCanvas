@@ -1,0 +1,179 @@
+{
+  "project": "paper-glider",
+  "started": "2026-12-24T19:31:04.055322+00:00",
+  "finished": "2026-12-24T19:33:57.500209+00:00",
+  "model": "auto",
+  "sdd_sha256": "c4b05d16b70f9a3e6e317ffe6fc28394a114b42a834d8464533bd67b89dbf305",
+  "tokens_used": 57559,
+  "result": {
+    "status": "ok",
+    "code_dir": "C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\paper-glider\\code",
+    "written": [
+      ".env.example",
+      "package.json",
+      "tsconfig.json",
+      "vite.config.ts",
+      "index.html",
+      "src/types.ts",
+      "src/storage.ts",
+      "src/physics.ts",
+      "src/renderer.ts",
+      "src/game.ts",
+      "src/game.test.ts",
+      "src/main.ts",
+      ".gitignore"
+    ],
+    "rejected": {},
+    "missing": [],
+    "warnings": {
+      "src/physics.ts": [
+        "cross-ref: import './types' does not match any file in the project"
+      ],
+      "src/renderer.ts": [
+        "cross-ref: import './types' does not match any file in the project"
+      ],
+      "src/game.ts": [
+        "cross-ref: import './types' does not match any file in the project",
+        "cross-ref: import './physics' does not match any file in the project",
+        "cross-ref: import './renderer' does not match any file in the project",
+        "cross-ref: import './storage' does not match any file in the project"
+      ],
+      "src/game.test.ts": [
+        "cross-ref: import './types' does not match any file in the project",
+        "cross-ref: import './physics' does not match any file in the project"
+      ],
+      "src/main.ts": [
+        "cross-ref: import './game' does not match any file in the project"
+      ]
+    },
+    "tokens_used": 57559,
+    "error": null
+  },
+  "files": [
+    {
+      "path": ".env.example",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "package.json",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "tsconfig.json",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "vite.config.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "index.html",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "src/types.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "src/storage.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "src/physics.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './types' does not match any file in the project"
+        }
+      ]
+    },
+    {
+      "path": "src/renderer.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './types' does not match any file in the project"
+        }
+      ]
+    },
+    {
+      "path": "src/game.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './types' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './physics' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './renderer' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './storage' does not match any file in the project"
+        }
+      ]
+    },
+    {
+      "path": "src/game.test.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './types' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './physics' does not match any file in the project"
+        }
+      ]
+    },
+    {
+      "path": "src/main.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './game' does not match any file in the project"
+        }
+      ]
+    }
+  ]
+}

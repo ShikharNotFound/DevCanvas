@@ -1,0 +1,32 @@
+I'll analyze the project requirements to write the appropriate `tsconfig.json`.
+
+Looking at the SDD:
+- TypeScript >= 5.0
+- Vite >= 5.0
+- Vitest >= 1.0
+- Strict typing required
+- Browser-based (DOM APIs like Canvas, localStorage)
+- ES modules with relative imports
+
+Let me check the existing files to understand the project setup better.
+
+<tool_call>
+<function=list_files>
+<parameter=path>
+.
+</parameter>
+</function>
+</tool_call>
+<tool_call>
+<function=read_file>
+<parameter=limit>
+50
+</parameter>
+<parameter=offset>
+1
+</parameter>
+<parameter=path>
+package.json
+</parameter>
+</function>
+</tool_call>

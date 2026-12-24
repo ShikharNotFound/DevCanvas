@@ -1,0 +1,95 @@
+{
+  "passed": true,
+  "error": null,
+  "commands": {
+    "backend_install": null,
+    "backend_import_check": null,
+    "backend_test": null,
+    "backend_run": null,
+    "frontend_install": "npm install",
+    "frontend_typecheck": "npx tsc --noEmit",
+    "frontend_test": "npx vitest run",
+    "frontend_build": "npx vite build",
+    "frontend_run": "npx vite preview --port 5173"
+  },
+  "steps": [
+    {
+      "key": "backend_install",
+      "stack": "backend",
+      "command": "",
+      "status": "skipped",
+      "exit_code": null,
+      "seconds": 0.0,
+      "output": "",
+      "reason": "no command in SDD 10.7",
+      "suspect_files": []
+    },
+    {
+      "key": "backend_import_check",
+      "stack": "backend",
+      "command": "",
+      "status": "skipped",
+      "exit_code": null,
+      "seconds": 0.0,
+      "output": "",
+      "reason": "no command in SDD 10.7",
+      "suspect_files": []
+    },
+    {
+      "key": "backend_test",
+      "stack": "backend",
+      "command": "",
+      "status": "skipped",
+      "exit_code": null,
+      "seconds": 0.0,
+      "output": "",
+      "reason": "no command in SDD 10.7",
+      "suspect_files": []
+    },
+    {
+      "key": "frontend_install",
+      "stack": "frontend",
+      "command": "npm install",
+      "status": "passed",
+      "exit_code": 0,
+      "seconds": 1.9864998999983072,
+      "output": "up to date in 1s\nnpm warn install-scripts 1 package has install scripts not yet covered by allowScripts:\nnpm warn install-scripts   esbuild@0.21.5 (postinstall: node install.js)\nnpm warn install-scripts\nnpm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.",
+      "reason": "",
+      "suspect_files": []
+    },
+    {
+      "key": "frontend_typecheck",
+      "stack": "frontend",
+      "command": "npx tsc --noEmit",
+      "status": "passed",
+      "exit_code": 0,
+      "seconds": 2.9480147999711335,
+      "output": "",
+      "reason": "",
+      "suspect_files": []
+    },
+    {
+      "key": "frontend_test",
+      "stack": "frontend",
+      "command": "npx vitest run",
+      "status": "passed",
+      "exit_code": 0,
+      "seconds": 3.6512999000260606,
+      "output": "RUN  v1.6.1 C:/Users/Shikhar/Desktop/DevCanvas/DevCanvas/Agents/output/paper-glider/code\n\n \u2713 src/game.test.ts  (10 tests) 7ms\n\n Test Files  1 passed (1)\n      Tests  10 passed (10)\n   Start at  01:06:07\n   Duration  784ms (transform 58ms, setup 0ms, collect 60ms, tests 7ms, environment 0ms, prepare 200ms)",
+      "reason": "",
+      "suspect_files": []
+    },
+    {
+      "key": "frontend_build",
+      "stack": "frontend",
+      "command": "npx vite build",
+      "status": "passed",
+      "exit_code": 0,
+      "seconds": 2.7552964000497013,
+      "output": "vite v5.4.21 building for production...\ntransforming...\n\u2713 8 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                2.85 kB \u2502 gzip: 1.14 kB\ndist/assets/index-BCCby6qE.js  6.86 kB \u2502 gzip: 2.55 kB\n\u2713 built in 188ms",
+      "reason": "",
+      "suspect_files": []
+    }
+  ],
+  "environment": ""
+}

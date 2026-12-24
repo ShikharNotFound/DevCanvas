@@ -1,0 +1,123 @@
+{
+  "files": [
+    {
+      "path": ".env.example",
+      "purpose": "Environment variables template configuration file.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "package.json",
+      "purpose": "Project dependency configuration and build script definitions.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "tsconfig.json",
+      "purpose": "TypeScript compiler configurations for strict type checking.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "vite.config.ts",
+      "purpose": "Vite development server and build configuration.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "index.html",
+      "purpose": "Main HTML document entry point housing the game canvas element.",
+      "exports": [],
+      "depends_on": [
+        "src/main.ts"
+      ]
+    },
+    {
+      "path": "src/types.ts",
+      "purpose": "Core type definitions and interface declarations for game objects.",
+      "exports": [
+        "GameState",
+        "Plane",
+        "ObstaclePair",
+        "GameConfig"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "src/storage.ts",
+      "purpose": "High score Web Storage persistence helper with fallback memory storage.",
+      "exports": [
+        "getHighScore",
+        "saveHighScore"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "src/physics.ts",
+      "purpose": "Pure math functions for plane physics, obstacle movement, collision detection, and scoring.",
+      "exports": [
+        "createInitialPlane",
+        "applyJump",
+        "updatePlanePhysics",
+        "calculateObstacleSpeed",
+        "spawnObstaclePair",
+        "updateObstacles",
+        "checkBoundaryCollision",
+        "checkObstacleCollision",
+        "checkAnyObstacleCollision",
+        "updateScore"
+      ],
+      "depends_on": [
+        "src/types.ts"
+      ]
+    },
+    {
+      "path": "src/renderer.ts",
+      "purpose": "Procedural HTML5 canvas rendering functions for plane graphics, obstacles, background, and UI overlay.",
+      "exports": [
+        "clearCanvas",
+        "renderBackground",
+        "renderPlane",
+        "renderObstaclePair",
+        "renderUI",
+        "renderGameFrame"
+      ],
+      "depends_on": [
+        "src/types.ts"
+      ]
+    },
+    {
+      "path": "src/game.ts",
+      "purpose": "GameEngine orchestrator for state machine transitions, event handlers, and requestAnimationFrame loop.",
+      "exports": [
+        "GameEngine"
+      ],
+      "depends_on": [
+        "src/types.ts",
+        "src/physics.ts",
+        "src/renderer.ts",
+        "src/storage.ts"
+      ]
+    },
+    {
+      "path": "src/game.test.ts",
+      "purpose": "Vitest unit tests for physics calculations, obstacle collisions, and score updates.",
+      "exports": [],
+      "depends_on": [
+        "src/types.ts",
+        "src/physics.ts",
+        "src/storage.ts"
+      ]
+    },
+    {
+      "path": "src/main.ts",
+      "purpose": "Application bootstrap entry point initializing canvas and starting the GameEngine.",
+      "exports": [
+        "initApp"
+      ],
+      "depends_on": [
+        "src/game.ts"
+      ]
+    }
+  ]
+}
