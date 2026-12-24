@@ -74,6 +74,7 @@ MAX_ROUNDS = _env_int("DEVCANVAS_FIX_ROUNDS", 6)
 TOKEN_BUDGET = _env_int("DEVCANVAS_FIX_TOKEN_BUDGET", 600_000)
 CONTEXT_CHARS = _env_int("DEVCANVAS_FIX_CONTEXT_CHARS", 60_000)
 MAX_FILES_PER_PATCH = 12
+FIX_LLM_TIMEOUT_S = _env_int("DEVCANVAS_FIX_LLM_TIMEOUT", 900)
 FIX_MAX_TOKENS = _env_int("DEVCANVAS_FIX_MAX_TOKENS", 12_000)
 MAX_FILE_CONTEXT_BYTES = 40_000
 
@@ -336,7 +337,7 @@ async def _ask(llm, prompt: str, tokens: list[int]) -> str:
         try:
             res = await asyncio.wait_for(
                 llm.generate(system=FIX_PROMPT, user=prompt, temperature=0.1, json_mode=True, max_tokens=FIX_MAX_TOKENS),
-                timeout=300,
+                timeout=FIX_LLM_TIMEOUT_S,
             )
             tokens[0] += res.total_tokens
             if res.truncated:

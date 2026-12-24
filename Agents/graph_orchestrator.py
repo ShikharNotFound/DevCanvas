@@ -10,7 +10,7 @@ from developer_agent import run_developer_agent
 from gate import run_gate
 from fixer import run_fixer_agent
 from output_store import get_project_dir, unique_slug
-from qa_agent import run_qa
+from qa_loop import run_qa_loop
 
 
 class DevCanvasState(TypedDict):
@@ -21,7 +21,7 @@ class DevCanvasState(TypedDict):
     code_path: str
     gate_passed: bool
     qa_status: str
-    qa_report_path: str
+    label: str
 
 
 async def pm_node(state: DevCanvasState):
@@ -57,13 +57,9 @@ async def fixer_node(state: DevCanvasState):
 
 
 async def qa_node(state: DevCanvasState):
-    print("--- Running QA Agent ---")
-    report = await run_qa(state["project_slug"])
-    print(f"QA status: {report.status} | {report.summary or report.error or 'see qa_report.json'}")
-    return {
-        "qa_status": report.status,
-        "qa_report_path": str(get_project_dir(state["project_slug"], create=False) / "qa_report.json"),
-    }
+    print("--- Running QA (with fix loop) ---")
+    label, status = await run_qa_loop(state["project_slug"])
+    return {"label": label, "qa_status": status}
 
 
 workflow = StateGraph(DevCanvasState)
@@ -105,11 +101,10 @@ if __name__ == "__main__":
         "code_path": "",
         "gate_passed": False,
         "qa_status": "",
-        "qa_report_path": "",
+        "label": "",
     }
 
     final_state = asyncio.run(app.ainvoke(initial_state))
 
-    print("\nâœ… Pipeline Complete!")
-    print(f"Final code is in: {final_state['code_path']}")
-    print(f"QA status: {final_state['qa_status']} (report: {final_state['qa_report_path']})")
+    print(f"\nPipeline finished: {final_state['label'].upper()} (QA: {final_state['qa_status']})")
+    print(f"Code is in: {final_state['code_path']}")

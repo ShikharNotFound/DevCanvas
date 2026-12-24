@@ -62,7 +62,7 @@ Third-party services and why they're needed.
 Exact, binding facts. Use exactly these subsections:
 
 ### 10.1 Pinned Versions
-Table: Package | Exact version. Include the language runtime and every framework and major library (for example Python, FastAPI, pydantic, SQLModel, uvicorn, Node, React, Vite, the Vite React plugin, the test runners). Use real, mutually compatible versions.
+Table: Package | Minimum version (for example >=1.2). Include the language runtime and every framework and major library (for example Python, FastAPI, pydantic, SQLModel, uvicorn, Node, React, Vite, the Vite React plugin, the test runners). Use real, mutually compatible versions.
 
 ### 10.2 Ports & URLs
 Table: Service | Port | Base URL. Include backend, frontend dev server, database, and any proxy. Also state the API prefix (for example /api/v1).
@@ -114,6 +114,8 @@ Rules:
 
 Do not pin exact dependency versions from memory (no "==1.2.3"). Name packages with at most a lower bound
 (">=1.2"). The gate resolves and freezes the working versions.
+
+If the frontend and backend run on different ports, the backend must enable CORS for the frontend URL.
 
 """
 

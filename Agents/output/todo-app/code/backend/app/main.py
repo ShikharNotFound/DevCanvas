@@ -4,8 +4,9 @@ import os
 from app.models import Task
 from app.schemas import TaskCreate, TaskUpdate
 from app.database import engine, get_session
-
+from fastapi.middleware.cors import CORSMiddleware
 app = FastAPI()
+app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["*"], allow_headers=["*"])
 
 @app.on_event("startup")
 def on_startup():

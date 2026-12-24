@@ -1,0 +1,92 @@
+"""
+qa_loop.py - QA -> Fixer -> gate -> QA again, then a final label.
+
+    python qa_loop.py [project-slug]
+
+The QA tests are locked, so re-runs cost no QA tokens (unless a broken test has to be rewritten).
+DEVCANVAS_QA_FIX_ROUNDS  max QA fix rounds (default 3)
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import sys
+from dataclasses import asdict
+
+from filelock import Timeout as LockTimeout
+
+from fixer import _fix_one, run_fixer
+from gate import capture_environment, ensure_venv, run_gate
+from llm import get_llm
+from output_store import find_latest_project, get_project_dir, project_lock, read_project_file, safe_write_text
+from qa_agent import format_report, run_qa, to_step_result
+
+MAX_QA_FIX_ROUNDS = int(os.getenv("DEVCANVAS_QA_FIX_ROUNDS", "3"))
+
+
+def final_label(gate_passed: bool, qa_status: str) -> str:
+    """verified: gate and QA pass. built: gate passes but QA could not prove it. failed: something is broken."""
+    if not gate_passed or qa_status == "failed":
+        return "failed"
+    return "verified" if qa_status == "passed" else "built"
+
+
+async def run_qa_loop(slug: str) -> tuple[str, str]:
+    """-> (final label, QA status)."""
+    project_dir = get_project_dir(slug, create=False)
+    code_dir = project_dir / "code"
+    gate_passed = (await run_gate(slug)).passed
+    if not gate_passed:
+        print("The gate does not pass, so QA was not run.")
+        return "failed", "not run"
+
+    tokens, history = [0], []
+    report = await run_qa(slug)
+    print(format_report(report))
+    for round_no in range(1, MAX_QA_FIX_ROUNDS + 1):
+        step = to_step_result(report, code_dir)
+        if step is None:                       # nothing that is the code's fault
+            break
+        print(f"--- QA fix round {round_no}/{MAX_QA_FIX_ROUNDS} ---")
+        lock = project_lock(slug)
+        try:
+            lock.acquire(timeout=0)
+        except LockTimeout:
+            print("Another agent is running for this project.")
+            break
+        try:
+            bindir = await ensure_venv(project_dir / ".gate_venv")
+            entry = await _fix_one(
+                get_llm("fixer"), read_project_file(slug, "sdd.md"), step, code_dir, project_dir,
+                100 + round_no,                # backups go to _fix_backup/round-101, 102, ...
+                tokens, prev_attempts=history,
+                environment=await capture_environment(bindir, code_dir),
+            )
+        finally:
+            lock.release()
+        history.append(entry)
+        safe_write_text(project_dir, "qa_fix_log.json", json.dumps([asdict(e) for e in history], indent=2))
+        print(f"diagnosis: {entry.diagnosis or entry.error}\nchanged: {entry.written + entry.deleted}")
+        if not (entry.written or entry.deleted):
+            break
+
+        gate_passed = (await run_gate(slug)).passed
+        if not gate_passed:                    # the QA fix broke the build: let the normal Fixer repair it
+            gate_passed = (await run_fixer(slug)).status == "ok"
+        if not gate_passed:
+            return "failed", report.status
+        report = await run_qa(slug)
+        print(format_report(report))
+    return final_label(gate_passed, report.status), report.status
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S")
+    name = sys.argv[1] if len(sys.argv) > 1 else find_latest_project()
+    if not name:
+        sys.exit("No projects found.")
+    label, status = asyncio.run(run_qa_loop(name))
+    print(f"\nFinal label: {label.upper()} (QA: {status})")
+    sys.exit(0 if label == "verified" else 1)
