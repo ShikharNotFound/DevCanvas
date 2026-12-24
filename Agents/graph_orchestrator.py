@@ -9,10 +9,10 @@ from architect_agent import run_architect_agent
 from developer_agent import run_developer_agent
 from gate import run_gate
 from fixer import run_fixer_agent
-from output_store import unique_slug
+from output_store import get_project_dir, unique_slug
+from qa_agent import run_qa
 
 
-# ── Shared state ─────────────────────────────────────────────────────────────
 class DevCanvasState(TypedDict):
     project_slug: str
     description: str
@@ -20,9 +20,10 @@ class DevCanvasState(TypedDict):
     sdd_path: str
     code_path: str
     gate_passed: bool
+    qa_status: str
+    qa_report_path: str
 
 
-# ── Nodes ────────────────────────────────────────────────────────────────────
 async def pm_node(state: DevCanvasState):
     print("--- Running PM Agent ---")
     prd_path = await run_pm_agent(state["project_slug"], state["description"])
@@ -55,7 +56,16 @@ async def fixer_node(state: DevCanvasState):
     return {"code_path": code_path}
 
 
-# ── Graph ────────────────────────────────────────────────────────────────────
+async def qa_node(state: DevCanvasState):
+    print("--- Running QA Agent ---")
+    report = await run_qa(state["project_slug"])
+    print(f"QA status: {report.status} | {report.summary or report.error or 'see qa_report.json'}")
+    return {
+        "qa_status": report.status,
+        "qa_report_path": str(get_project_dir(state["project_slug"], create=False) / "qa_report.json"),
+    }
+
+
 workflow = StateGraph(DevCanvasState)
 
 workflow.add_node("pm", pm_node)
@@ -63,6 +73,7 @@ workflow.add_node("architect", architect_node)
 workflow.add_node("developer", developer_node)
 workflow.add_node("gate", gate_node)
 workflow.add_node("fixer", fixer_node)
+workflow.add_node("qa", qa_node)
 
 workflow.add_edge(START, "pm")
 workflow.add_edge("pm", "architect")
@@ -70,17 +81,17 @@ workflow.add_edge("architect", "developer")
 workflow.add_edge("developer", "gate")
 workflow.add_conditional_edges(
     "gate",
-    lambda s: "fixer" if not s["gate_passed"] else END,
-    {"fixer": "fixer", END: END},
+    lambda s: "fixer" if not s["gate_passed"] else "qa",
+    {"fixer": "fixer", "qa": "qa"},
 )
-workflow.add_edge("fixer", END)
+workflow.add_edge("fixer", "qa")
+workflow.add_edge("qa", END)
 
 app = workflow.compile()
 
 
-# ── Entry point ──────────────────────────────────────────────────────────────
 if __name__ == "__main__":
-    print("🚀 Starting DevCanvas Pipeline")
+    print("Starting DevCanvas Pipeline")
 
     project_name = input("Project name (e.g. 'My App'): ")
     project_slug = unique_slug(project_name)
@@ -93,9 +104,12 @@ if __name__ == "__main__":
         "sdd_path": "",
         "code_path": "",
         "gate_passed": False,
+        "qa_status": "",
+        "qa_report_path": "",
     }
 
     final_state = asyncio.run(app.ainvoke(initial_state))
 
-    print("\n✅ Pipeline Complete!")
+    print("\nâœ… Pipeline Complete!")
     print(f"Final code is in: {final_state['code_path']}")
+    print(f"QA status: {final_state['qa_status']} (report: {final_state['qa_report_path']})")

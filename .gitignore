@@ -44,6 +44,12 @@ pnpm-debug.log*
 *.db
 *.log
 
+# QA outputs generated for projects
+Agents/output/*/qa_tests/
+Agents/output/*/qa_manifest.json
+Agents/output/*/qa_report.json
+Agents/output/*/qa_junit.xml
+
 # Editor and operating system files
 .DS_Store
 Thumbs.db
