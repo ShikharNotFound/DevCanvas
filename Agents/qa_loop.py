@@ -21,7 +21,7 @@ from fixer import _fix_one, run_fixer
 from gate import capture_environment, ensure_venv, run_gate
 from llm import get_llm
 from output_store import find_latest_project, get_project_dir, project_lock, read_project_file, safe_write_text
-from qa_agent import format_report, run_qa, to_step_result
+from qa_agent import format_report, run_qa, to_step_results
 
 MAX_QA_FIX_ROUNDS = int(os.getenv("DEVCANVAS_QA_FIX_ROUNDS", "3"))
 
@@ -46,8 +46,8 @@ async def run_qa_loop(slug: str) -> tuple[str, str]:
     report = await run_qa(slug)
     print(format_report(report))
     for round_no in range(1, MAX_QA_FIX_ROUNDS + 1):
-        step = to_step_result(report, code_dir)
-        if step is None:                       # nothing that is the code's fault
+        steps = to_step_results(report, code_dir)
+        if not steps:                          # nothing that is the code's fault
             break
         print(f"--- QA fix round {round_no}/{MAX_QA_FIX_ROUNDS} ---")
         lock = project_lock(slug)
@@ -56,20 +56,24 @@ async def run_qa_loop(slug: str) -> tuple[str, str]:
         except LockTimeout:
             print("Another agent is running for this project.")
             break
+        changed = False
         try:
             bindir = await ensure_venv(project_dir / ".gate_venv")
-            entry = await _fix_one(
-                get_llm("fixer"), read_project_file(slug, "sdd.md"), step, code_dir, project_dir,
-                100 + round_no,                # backups go to _fix_backup/round-101, 102, ...
-                tokens, prev_attempts=history,
-                environment=await capture_environment(bindir, code_dir),
-            )
+            environment = await capture_environment(bindir, code_dir)
+            for step in steps:                 # backend first, then frontend
+                entry = await _fix_one(
+                    get_llm("fixer"), read_project_file(slug, "sdd.md"), step, code_dir, project_dir,
+                    101 + len(history),        # backups go to _fix_backup/round-101, 102, ...
+                    tokens, prev_attempts=[e for e in history if e.stack == step.stack],
+                    environment=environment,
+                )
+                history.append(entry)
+                changed = changed or bool(entry.written or entry.deleted)
+                print(f"diagnosis: {entry.diagnosis or entry.error}\nchanged: {entry.written + entry.deleted}")
         finally:
             lock.release()
-        history.append(entry)
         safe_write_text(project_dir, "qa_fix_log.json", json.dumps([asdict(e) for e in history], indent=2))
-        print(f"diagnosis: {entry.diagnosis or entry.error}\nchanged: {entry.written + entry.deleted}")
-        if not (entry.written or entry.deleted):
+        if not changed:
             break
 
         gate_passed = (await run_gate(slug)).passed

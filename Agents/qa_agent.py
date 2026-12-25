@@ -1,22 +1,26 @@
 """
-qa_agent.py - DevCanvas QA agent (version 1: Python backends, tested through their HTTP API).
+qa_agent.py - DevCanvas QA agent (version 2: Python APIs over HTTP, Vite frontends in a real browser).
 
     python qa_agent.py [project-slug] [--regen]
 
 Flow (see the QA diagram):
   1. Read the FR-nn requirements from prd.md                       (plain code)
   2. Drop requirements that cannot be tested honestly (timing, fps)  (plain code + the model's judgement)
-  3. Ask the model to write pytest API tests from the SDD contracts  (the only AI step)
+  3. Ask the model to write pytest tests, one layer at a time       (the only AI step)
+       api layer: from the SDD contracts, against the FastAPI app
+       ui layer : from the contracts + a snapshot of the rendered page, with Playwright (see qa_ui.py)
   4. Check the tests themselves: syntax, real asserts, one naming rule, no skips/sleeps/network (plain code)
   5. Run them in the gate's pinned-Python virtualenv, twice if anything fails (plain code)
   6. Sort each failure: broken TEST (rewritten, max DEVCANVAS_QA_REWRITES times) or broken CODE (reported)
   7. Write qa_report.json and print a per-requirement table
 
 Design decisions worth knowing
-- Black box on purpose: the model sees the SDD contracts and the file names, never the generated source,
-  so its tests cannot copy the Developer's mistakes.
+- Black box on purpose: the model sees the SDD contracts, the file names and (for the ui layer) the rendered
+  page, never the generated source, so its tests cannot copy the Developer's logic.
+- A requirement passes only if every layer that tests it passes. A layer that cannot run never lets the
+  overall result be "passed".
 - Locked tests: they live in <project>/qa_tests/, OUTSIDE code/, so the Developer and Fixer cannot write to
-  them (they are confined to code/). qa_manifest.json stores a sha256 per file; a later run refuses to
+  them (they are confined to code/). The ui layer uses qa_ui_tests/ and qa_ui_manifest.json. Each manifest stores a sha256 per file; a later run refuses to
   continue if any file changed, unless you pass --regen.
 - Later runs reuse the locked tests and cost zero tokens. They are regenerated only if prd.md changed.
 - A failing assertion is treated as a CODE problem. Collection errors, NameError, missing fixtures, skips and
@@ -35,6 +39,8 @@ DEVCANVAS_QA_REWRITES       max rewrites of broken tests per run         (defaul
 DEVCANVAS_QA_LLM_TIMEOUT    seconds to wait for one model reply          (default 600)
 DEVCANVAS_QA_RUN_TIMEOUT    seconds one pytest run may take              (default 300)
 
+DEVCANVAS_QA_UI and DEVCANVAS_QA_PLAYWRIGHT are described in qa_ui.py.
+
 The model role is "qa", so QA_PROVIDER / QA_MODEL override LLM_PROVIDER / LLM_MODEL (see llm.get_llm).
 """
 from __future__ import annotations
@@ -50,7 +56,7 @@ import shutil
 import sys
 import time
 import xml.etree.ElementTree as ET
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Optional
@@ -74,6 +80,17 @@ from gate import (
 )
 from llm import LLMError, get_llm
 from output_store import find_latest_project, get_project_dir, project_lock, read_project_file, safe_write_text
+from qa_ui import (
+    PAGE_ERROR_MARK,
+    UI_CONFTEST,
+    UI_ENABLED,
+    UI_PROMPT,
+    UIError,
+    detect_frontend,
+    ensure_ui_deps,
+    page_snapshot,
+    serve,
+)
 
 log = logging.getLogger("devcanvas.qa")
 
@@ -234,6 +251,8 @@ class QAReport:
     backend_dir: str = ""
     tests_dir: str = ""
     seconds: float = 0.0
+    frontend_dir: str = ""
+    layers: dict[str, str] = field(default_factory=dict)        # layer name -> "ran" or why it did not
 
 
 @dataclass
@@ -246,6 +265,30 @@ class GeneratedTests:
 
 class QAError(RuntimeError):
     """A QA setup problem (not a failing test)."""
+
+
+@dataclass
+class Layer:
+    name: str                    # "api" | "ui"
+    tests_dir: str
+    manifest: str
+    junit: str
+    prompt: str
+    cwd: Path
+    fixed: dict[str, str] = field(default_factory=dict)   # files written by code, not the model
+    env: dict[str, str] = field(default_factory=dict)
+    snapshot: str = ""           # rendered page, ui layer only
+
+
+def api_layer(cwd: Path) -> Layer:
+    return Layer("api", QA_DIR, MANIFEST_FILE, JUNIT_FILE, QA_PROMPT, cwd)
+
+
+def ui_layer(project_dir: Path, app_url: str) -> Layer:
+    return Layer(
+        "ui", "qa_ui_tests", "qa_ui_manifest.json", "qa_ui_junit.xml", UI_PROMPT, project_dir,
+        fixed={"conftest.py": UI_CONFTEST}, env={"QA_APP_URL": app_url},
+    )
 
 
 # ── 1. Requirements ──────────────────────────────────────────────────────────
@@ -355,7 +398,7 @@ def detect_backend(code_dir: Path, commands: dict) -> tuple[Optional[Path], str]
             return None, f"cannot read the SDD command {key!r}: {e}"
         prog = argv[0].lower().removesuffix(".exe")
         if prog not in PY_PROGRAMS:
-            return None, f"the backend is not a Python project ({argv[0]!r}); QA v1 supports Python backends only"
+            return None, f"the backend is not a Python project ({argv[0]!r}); QA supports Python backends only"
         return cwd, ""
     return None, "the SDD lists no backend commands, so there is no backend API to test"
 
@@ -367,12 +410,15 @@ def build_prompt(
     tree: list[str],
     previous: Optional[dict[str, str]],
     problems: list[str],
+    snapshot: str = "",
 ) -> str:
     parts = [
         wrap_untrusted("REQUIREMENTS", "\n".join(f"{r.id}: {r.text}" for r in candidates)),
         wrap_untrusted("CONTRACTS", context),
         wrap_untrusted("FILE_TREE", "\n".join(tree)),
     ]
+    if snapshot:
+        parts.append(wrap_untrusted("PAGE_SNAPSHOT", snapshot))
     if previous:
         parts.append(wrap_untrusted("PREVIOUS_TESTS", "\n\n".join(f"=== {n} ===\n{t}" for n, t in previous.items())))
     if problems:
@@ -381,14 +427,14 @@ def build_prompt(
     return "\n".join(parts)
 
 
-async def ask_llm(llm, user: str, tokens: list[int]) -> str:
+async def ask_llm(llm, user: str, tokens: list[int], system: str = QA_PROMPT) -> str:
     last: Optional[Exception] = None
     for attempt in range(3):
         if tokens[0] >= TOKEN_BUDGET:
             raise QAError(f"QA token budget of {TOKEN_BUDGET} exhausted")
         try:
             res = await asyncio.wait_for(
-                llm.generate(system=QA_PROMPT, user=user, temperature=0.1, json_mode=True, max_tokens=MAX_TOKENS),
+                llm.generate(system=system, user=user, temperature=0.1, json_mode=True, max_tokens=MAX_TOKENS),
                 timeout=LLM_TIMEOUT_S,
             )
             tokens[0] += res.total_tokens
@@ -461,6 +507,15 @@ def _is_trivial_assert(test: ast.AST) -> bool:
     return not any(isinstance(n, (ast.Name, ast.Attribute, ast.Call, ast.Subscript)) for n in ast.walk(test))
 
 
+def _is_expect(call: ast.Call) -> bool:
+    """Playwright's `expect(x).to_...()` / `.not_to_...()`."""
+    f = call.func
+    return (
+        isinstance(f, ast.Attribute) and f.attr.startswith(("to_", "not_to_"))
+        and isinstance(f.value, ast.Call) and _dotted(f.value.func) == "expect"
+    )
+
+
 def _test_functions(tree: ast.Module):
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test"):
@@ -509,6 +564,8 @@ def validate_tests(
                     if _is_forbidden_dotted(f"{node.module}.{a.name}"):
                         problems.append(f"{name}: importing {node.module}.{a.name} is not allowed in tests")
             elif isinstance(node, ast.Attribute):
+                if node.attr == "wait_for_timeout":
+                    problems.append(f"{name}: wait_for_timeout is not allowed in tests (use expect or page.clock)")
                 d = _dotted(node)
                 if d and _is_forbidden_dotted(d):
                     problems.append(f"{name}: {d} is not allowed in tests (no skipping, sleeping, network or subprocess)")
@@ -528,7 +585,7 @@ def validate_tests(
                 problems.append(f"{name}: test {fn.name!r} must be a plain `def`, not `async def`")
             has_assert = any(
                 (isinstance(n, ast.Assert) and not _is_trivial_assert(n.test))
-                or (isinstance(n, ast.Call) and _dotted(n.func) == "pytest.raises")
+                or (isinstance(n, ast.Call) and (_dotted(n.func) == "pytest.raises" or _is_expect(n)))
                 for n in ast.walk(fn)
             )
             if not has_assert:
@@ -550,13 +607,15 @@ async def generate_tests(
     problems: list[str],
     tokens: list[int],
     notes: list[str],
+    layer: Optional[Layer] = None,
 ) -> Optional[GeneratedTests]:
     """Ask for tests, validate, and retry once with the problems. Returns acceptable tests or None."""
     allowed = {r.num for r in candidates}
     best: Optional[GeneratedTests] = None
     prev, probs = previous, list(problems)
     for attempt in range(2):
-        text = await ask_llm(llm, build_prompt(candidates, context, tree, prev, probs), tokens)
+        prompt = build_prompt(candidates, context, tree, prev, probs, layer.snapshot if layer else "")
+        text = await ask_llm(llm, prompt, tokens, layer.prompt if layer else QA_PROMPT)
         try:
             data = extract_json(text)
             if not isinstance(data, dict):
@@ -565,8 +624,14 @@ async def generate_tests(
             probs = probs + [f"your reply was not a valid JSON object: {e}"]
             continue
         files, classification, parse_problems = _parse_reply(data)
+        if previous is None and data.get("files") == [] and all(
+            classification.get(r.num, {}).get("testable") is False for r in candidates
+        ):
+            return GeneratedTests({}, classification, {}, {})
         hard, fr_tests, sources = validate_tests(files, allowed) if files else ([], {}, {})
         hard = parse_problems + hard
+        for name in sorted(set(files) & set(layer.fixed if layer else ())):
+            hard.append(f"{name} already exists and must not be written")
         if hard:
             log.warning("QA tests rejected (attempt %d): %s", attempt + 1, "; ".join(hard[:3]))
             prev, probs = (files or prev), hard
@@ -591,8 +656,8 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def write_tests(project_dir: Path, files: dict[str, str]) -> dict[str, str]:
-    qa_dir = project_dir / QA_DIR
+def write_tests(project_dir: Path, files: dict[str, str], tests_dir: str = QA_DIR) -> dict[str, str]:
+    qa_dir = project_dir / tests_dir
     if qa_dir.exists():
         shutil.rmtree(qa_dir)
     hashes: dict[str, str] = {}
@@ -604,18 +669,20 @@ def write_tests(project_dir: Path, files: dict[str, str]) -> dict[str, str]:
     return hashes
 
 
-def save_manifest(project_dir: Path, hashes: dict[str, str], prd_sha: str, reqs: list[Requirement]) -> None:
+def save_manifest(
+    project_dir: Path, hashes: dict[str, str], prd_sha: str, reqs: list[Requirement], name: str = MANIFEST_FILE
+) -> None:
     manifest = {
         "created": datetime.now(timezone.utc).isoformat(),
         "prd_sha256": prd_sha,
         "files": hashes,
         "classification": {r.id: {"testable": r.testable, "reason": r.reason} for r in reqs},
     }
-    safe_write_text(project_dir, MANIFEST_FILE, json.dumps(manifest, indent=2))
+    safe_write_text(project_dir, name, json.dumps(manifest, indent=2))
 
 
-def load_manifest(project_dir: Path) -> Optional[dict]:
-    path = project_dir / MANIFEST_FILE
+def load_manifest(project_dir: Path, name: str = MANIFEST_FILE) -> Optional[dict]:
+    path = project_dir / name
     if not path.is_file():
         return None
     try:
@@ -625,9 +692,9 @@ def load_manifest(project_dir: Path) -> Optional[dict]:
     return data if isinstance(data, dict) and isinstance(data.get("files"), dict) else None
 
 
-def verify_manifest(project_dir: Path, manifest: dict) -> Optional[str]:
+def verify_manifest(project_dir: Path, manifest: dict, tests_dir: str = QA_DIR) -> Optional[str]:
     """None if the locked tests are untouched, otherwise a short description of what changed."""
-    qa_dir = project_dir / QA_DIR
+    qa_dir = project_dir / tests_dir
     for name, sha in manifest["files"].items():
         p = qa_dir / name
         if not p.is_file():
@@ -697,9 +764,11 @@ def parse_junit(path: Path) -> Optional[list[TestOutcome]]:
     return out
 
 
-async def run_suite(bindir: Path, backend_cwd: Path, qa_dir: Path, junit: Path) -> tuple[Optional[list[TestOutcome]], str]:
+async def run_suite(
+    bindir: Path, backend_cwd: Path, qa_dir: Path, junit: Path, extra_env: Optional[dict[str, str]] = None
+) -> tuple[Optional[list[TestOutcome]], str]:
     """-> (outcomes, raw output) or (None, what went wrong)."""
-    env = build_env(bindir, {})
+    env = build_env(bindir, extra_env or {})
     py = resolve_program("python", env)
     if not py:
         return None, "python not found in the gate virtualenv"
@@ -719,12 +788,14 @@ async def run_suite(bindir: Path, backend_cwd: Path, qa_dir: Path, junit: Path) 
     return outcomes, out
 
 
-async def run_confirmed(bindir: Path, backend_cwd: Path, qa_dir: Path, junit: Path) -> tuple[Optional[list[TestOutcome]], str]:
+async def run_confirmed(
+    bindir: Path, backend_cwd: Path, qa_dir: Path, junit: Path, extra_env: Optional[dict[str, str]] = None
+) -> tuple[Optional[list[TestOutcome]], str]:
     """Run once; if anything failed run again. A result that differs between the two runs is flagged as flaky."""
-    outcomes, raw = await run_suite(bindir, backend_cwd, qa_dir, junit)
+    outcomes, raw = await run_suite(bindir, backend_cwd, qa_dir, junit, extra_env)
     if outcomes is None or all(o.outcome == "passed" for o in outcomes):
         return outcomes, raw
-    second, _ = await run_suite(bindir, backend_cwd, qa_dir, junit)
+    second, _ = await run_suite(bindir, backend_cwd, qa_dir, junit, extra_env)
     if second is not None:
         again = {o.name: o.outcome for o in second}
         for o in outcomes:
@@ -753,6 +824,12 @@ def triage(o: TestOutcome) -> tuple[str, str]:
     if o.outcome == "skipped":
         return "bad_test", "the test was skipped"
     text = f"{o.message}\n{o.detail}"
+    if PAGE_ERROR_MARK in text:
+        return "bad_code", "the page raised an uncaught JavaScript error"
+    # A selector that matches nothing / too much, or an action that times out, says the TEST guessed wrong.
+    # A failed expect() is an AssertionError and falls through to "bad_code".
+    if "strict mode violation" in text or ("playwright._impl._errors" in o.message and "AssertionError" not in o.message):
+        return "bad_test", f"the browser test could not drive the page: {o.message[:200]}"
     if re.search(r"fixture '[^']+' not found", text):
         return "bad_test", "a fixture the test uses does not exist"
     exc = re.search(r"\b([A-Za-z_][A-Za-z0-9_]*(?:Error|Exception))\b", o.message)
@@ -841,35 +918,45 @@ def format_report(report: QAReport) -> str:
         lines.append(f"  {r.id:<6} {r.status:<12} {r.text[:70]}{extra}")
     for g in report.global_failures:
         lines.append(f"  [{g['kind']}] {g['test']}: {g['reason']}")
+    for name, state in report.layers.items():
+        lines.append(f"  layer {name}: {state}")
     for n in report.notes:
         lines.append(f"  note: {n}")
     lines.append(f"  tokens: {report.tokens_used} | test rewrites: {report.test_rewrites} | {report.seconds:.0f}s")
     return "\n".join(lines)
 
 
-def to_step_result(report: QAReport, code_dir: Path) -> Optional[StepResult]:
-    """Failing requirements as a gate-style step, so the Fixer can consume them. None if nothing is the code's fault."""
-    blocks: list[str] = []
+def to_step_results(report: QAReport, code_dir: Path) -> list[StepResult]:
+    """Failing requirements as gate-style steps (one per stack) for the Fixer. Empty if nothing is the code's fault."""
+    blocks: dict[str, list[str]] = {"api": [], "ui": []}
     for r in report.requirements:
         for f in r.failures:
             if f["kind"] != "bad_code":
                 continue
-            blocks.append(
+            blocks[f.get("layer", "api")].append(
                 f"{r.id}: {r.text}\n  test: {f['test']} -> {f['outcome'].upper()}: {f['message'][:300]}\n"
                 f"{f['detail'][:1200]}\n  test source:\n{f['source'][:1500]}"
             )
     for g in report.global_failures:
         if g["kind"] == "bad_code":
-            blocks.append(f"(no requirement) {g['test']}: {g['message'][:300]}\n{g['detail'][:1200]}")
-    if not blocks:
-        return None
-    output = trim_output("\n\n".join(blocks))
-    backend = code_dir / report.backend_dir if report.backend_dir else code_dir
-    return StepResult(
-        key="backend_qa", stack="backend", command="python -m pytest ../qa_tests", status="failed", exit_code=1,
-        output=output, reason=f"{len(blocks)} QA failure(s) in the application code",
-        suspect_files=find_suspect_files(output, code_dir, backend),
-    )
+            blocks[g.get("layer", "api")].append(
+                f"(no requirement) {g['test']}: {g['message'][:300]}\n{g['detail'][:1200]}"
+            )
+
+    steps = []
+    for layer, stack, sub_dir, tests in (
+        ("api", "backend", report.backend_dir, QA_DIR),
+        ("ui", "frontend", report.frontend_dir, "qa_ui_tests"),
+    ):
+        if not blocks[layer]:
+            continue
+        output = trim_output("\n\n".join(blocks[layer]))
+        steps.append(StepResult(
+            key=f"{stack}_qa", stack=stack, command=f"python -m pytest ../{tests}", status="failed", exit_code=1,
+            output=output, reason=f"{len(blocks[layer])} QA failure(s) in the application code",
+            suspect_files=find_suspect_files(output, code_dir, code_dir / sub_dir),
+        ))
+    return steps
 
 
 # ── The agent ────────────────────────────────────────────────────────────────
@@ -882,6 +969,108 @@ def _apply_classification(candidates: list[Requirement], classification: dict[in
             r.testable, r.reason = False, c.get("reason") or "not testable through the API"
         else:
             r.testable, r.reason = True, ""
+
+
+async def run_layer(
+    layer: Layer, project_dir: Path, reqs: list[Requirement], bindir: Path, sdd: str, prd_sha: str,
+    regenerate: bool, tokens: list[int], report: QAReport,
+) -> tuple[list[RequirementResult], list[dict]]:
+    """Load or generate one layer's locked tests, run them, rewrite broken ones, and judge each requirement."""
+    code_dir = project_dir / "code"
+    qa_dir = project_dir / layer.tests_dir
+    reqs = [replace(r) for r in reqs]                 # each layer decides testability for itself
+    candidates = [r for r in reqs if not r.perf]
+    llm = None
+
+    async def generate(previous: Optional[dict[str, str]], problems: list[str]) -> Optional[GeneratedTests]:
+        nonlocal llm
+        llm = llm or get_llm("qa")
+        if layer.name == "ui" and not layer.snapshot:
+            layer.snapshot = await page_snapshot(bindir, layer.env["QA_APP_URL"])
+        return await generate_tests(
+            llm, candidates, qa_context(sdd), list_code_files(code_dir), previous, problems, tokens,
+            report.notes, layer,
+        )
+
+    def lock_tests(files: dict[str, str]) -> None:
+        hashes = write_tests(project_dir, {**layer.fixed, **files}, layer.tests_dir)
+        save_manifest(project_dir, hashes, prd_sha, reqs, layer.manifest)
+
+    manifest = None if regenerate else load_manifest(project_dir, layer.manifest)
+    if manifest is not None:
+        changed = verify_manifest(project_dir, manifest, layer.tests_dir)
+        if changed:
+            raise QAError(f"the locked {layer.name} tests were modified ({changed}). Re-run with --regen.")
+        if manifest.get("prd_sha256") != prd_sha:
+            log.info("QA %s: prd.md changed since the tests were written; regenerating them", layer.name)
+            manifest = None
+
+    if manifest is not None:
+        files = {
+            p.name: p.read_text(encoding="utf-8")
+            for p in sorted(qa_dir.iterdir())
+            if p.is_file() and p.name != "pytest.ini" and p.name not in layer.fixed and not p.name.startswith(".tmp_")
+        }
+        saved = manifest.get("classification") or {}
+        classification = {r.num: saved[r.id] for r in candidates if isinstance(saved.get(r.id), dict)}
+        if files:
+            problems, fr_tests, sources = validate_tests(files, {r.num for r in candidates})
+            if problems:
+                raise QAError("the locked tests no longer pass validation; re-run with --regen: " + "; ".join(problems[:3]))
+        else:
+            fr_tests, sources = {}, {}
+        log.info("QA %s: reusing the locked tests (no model call)", layer.name)
+    else:
+        log.info("QA %s: asking the model to write tests for %d requirements", layer.name, len(candidates))
+        gen = await generate(None, [])
+        if gen is None:
+            raise QAError("could not obtain acceptable tests from the model: " + "; ".join(report.notes[-1:]))
+        files, fr_tests, sources, classification = gen.files, gen.fr_tests, gen.sources, gen.classification
+    _apply_classification(candidates, classification, fr_tests)
+    if manifest is None:
+        lock_tests(files)
+
+    outcomes: list[TestOutcome] = []
+    rewrites = 0
+    while fr_tests:
+        log.info("QA %s: running %d tests", layer.name, sum(len(v) for v in fr_tests.values()))
+        ran, raw = await run_confirmed(bindir, layer.cwd, qa_dir, project_dir / layer.junit, layer.env)
+        if ran is None:
+            raise QAError(raw)
+        outcomes = ran
+        bad_tests = [(o, triage(o)[1]) for o in outcomes if triage(o)[0] == "bad_test"]
+        if not bad_tests or rewrites >= MAX_REWRITES:
+            break
+        log.info("QA %s: %d broken test(s); rewriting (%d/%d)", layer.name, len(bad_tests), rewrites + 1, MAX_REWRITES)
+        gen = await generate(files, [f"{o.name}: {why}" for o, why in bad_tests])
+        if gen is None:
+            report.notes.append(f"the broken {layer.name} tests could not be rewritten")
+            break
+        files, fr_tests, sources = gen.files, gen.fr_tests, gen.sources
+        _apply_classification(candidates, gen.classification, fr_tests)
+        lock_tests(files)
+        rewrites += 1
+    report.test_rewrites += rewrites
+
+    results, global_failures = build_results(reqs, fr_tests, outcomes, sources)
+    for item in [f for r in results for f in r.failures] + global_failures:
+        item["layer"] = layer.name
+    return results, global_failures
+
+
+# Worst status wins: a requirement passes only if nothing that looked at it failed or could not finish.
+STATUS_RANK = {"failed": 4, "broken_test": 3, "untested": 2, "passed": 1, "untestable": 0}
+
+
+def merge_results(per_layer: list[list[RequirementResult]]) -> list[RequirementResult]:
+    merged: list[RequirementResult] = []
+    for same in zip(*per_layer):                      # every layer lists the same requirements in the same order
+        worst = max(same, key=lambda r: STATUS_RANK[r.status])
+        merged.append(RequirementResult(
+            worst.id, worst.text, worst.status, worst.reason,
+            [t for r in same for t in r.tests], [f for r in same for f in r.failures],
+        ))
+    return merged
 
 
 async def run_qa(project_slug: str, regenerate: bool = False) -> QAReport:
@@ -910,99 +1099,80 @@ async def run_qa(project_slug: str, regenerate: bool = False) -> QAReport:
         if not reqs:
             raise QAError("no FR-nn requirements were found in prd.md")
         log.info("QA: %d requirements, %d look untestable by timing/hardware wording", len(reqs), sum(r.perf for r in reqs))
+        if all(r.perf for r in reqs):
+            return _skipped(report, reqs, "every requirement is a timing / performance claim")
 
         try:
             commands = parse_commands(sdd)
         except GateError as e:
             return _skipped(report, reqs, f"cannot read the SDD commands: {e}")
-        backend_cwd, why = detect_backend(code_dir, commands)
-        if backend_cwd is None:
-            return _skipped(report, reqs, why)
-        report.backend_dir = backend_cwd.resolve().relative_to(code_dir.resolve()).as_posix()
-        if report.backend_dir == ".":
-            report.backend_dir = ""
-        candidates = [r for r in reqs if not r.perf]
-        if not candidates:
-            return _skipped(report, reqs, "every requirement is a timing / performance claim")
+
+        def rel(path: Path) -> str:
+            text = path.resolve().relative_to(code_dir.resolve()).as_posix()
+            return "" if text == "." else text
+
+        backend_cwd, no_api = detect_backend(code_dir, commands)
+        target, no_ui = None, "turned off by DEVCANVAS_QA_UI=0"
+        has_backend = any(v for k, v in commands.items() if k.startswith("backend_"))
+        if UI_ENABLED:
+            if backend_cwd is None and has_backend:      # without it every UI failure would be blamed on the code
+                no_ui = f"the frontend needs a backend that QA cannot start ({no_api})"
+            else:
+                target, no_ui = detect_frontend(code_dir, commands, backend_cwd)
+        if backend_cwd is None and target is None:
+            return _skipped(report, reqs, f"no API to test ({no_api}); no UI to test ({no_ui})")
+        report.backend_dir = rel(backend_cwd) if backend_cwd else ""
+        report.frontend_dir = rel(target.frontend_dir) if target else ""
+        report.layers = {"api": "ran" if backend_cwd else no_api, "ui": "ran" if target else no_ui}
 
         bindir = await ensure_venv(project_dir / ".gate_venv")
-        problem = await ensure_backend_ready(commands, code_dir, bindir)
-        if problem:
-            raise QAError(f"the backend is not ready, so tests cannot run. Run the gate / Fixer first. ({problem})")
-        problem = await ensure_test_deps(bindir, backend_cwd)
-        if problem:
-            raise QAError(problem)
-
         prd_sha = _sha256(prd.encode("utf-8"))
-        qa_dir = project_dir / QA_DIR
-        llm = None
-        files: dict[str, str] = {}
-        fr_tests: dict[int, list[str]] = {}
-        sources: dict[str, str] = {}
+        args = (bindir, sdd, prd_sha, regenerate, tokens, report)
+        per_layer: list[list[RequirementResult]] = []
+        errors: list[str] = []
 
-        manifest = None if regenerate else load_manifest(project_dir)
-        if manifest is not None:
-            changed = verify_manifest(project_dir, manifest)
-            if changed:
-                raise QAError(f"the locked QA tests were modified ({changed}). Re-run with --regen to write them again.")
-            if manifest.get("prd_sha256") != prd_sha:
-                log.info("QA: prd.md changed since the tests were written; regenerating them")
-                manifest = None
-        if manifest is not None:
-            files = {
-                p.name: p.read_text(encoding="utf-8")
-                for p in sorted(qa_dir.iterdir()) if p.is_file() and p.name != "pytest.ini" and not p.name.startswith(".tmp_")
-            }
-            problems, fr_tests, sources = validate_tests(files, {r.num for r in candidates})
-            if problems:
-                raise QAError("the locked tests no longer pass validation; re-run with --regen: " + "; ".join(problems[:3]))
-            saved = manifest.get("classification") or {}
-            _apply_classification(
-                candidates,
-                {r.num: saved[r.id] for r in candidates if isinstance(saved.get(r.id), dict)},
-                fr_tests,
-            )
-            log.info("QA: reusing the locked tests (no model call)")
-        else:
-            llm = get_llm("qa")
-            context = qa_context(sdd)
-            tree = list_code_files(code_dir)
-            log.info("QA: asking the model to write tests for %d requirements", len(candidates))
-            gen = await generate_tests(llm, candidates, context, tree, None, [], tokens, report.notes)
-            if gen is None:
-                raise QAError("could not obtain acceptable tests from the model: " + "; ".join(report.notes[-1:]))
-            files, fr_tests, sources = gen.files, gen.fr_tests, gen.sources
-            _apply_classification(candidates, gen.classification, fr_tests)
-            save_manifest(project_dir, write_tests(project_dir, files), prd_sha, reqs)
+        def failed_layer(name: str, e: Exception) -> None:
+            log.warning("QA %s layer could not run: %s", name, e)
+            report.layers[name] = f"error: {e}"
+            errors.append(f"{name}: {e}")
 
-        junit = project_dir / JUNIT_FILE
-        rewrites = 0
-        while True:
-            log.info("QA: running %d tests", sum(len(v) for v in fr_tests.values()))
-            outcomes, raw = await run_confirmed(bindir, backend_cwd, qa_dir, junit)
-            if outcomes is None:
-                raise QAError(raw)
-            bad_tests = [(o, triage(o)[1]) for o in outcomes if triage(o)[0] == "bad_test"]
-            if not bad_tests or rewrites >= MAX_REWRITES:
-                break
-            log.info("QA: %d broken test(s); asking the model to rewrite them (%d/%d)", len(bad_tests), rewrites + 1, MAX_REWRITES)
-            llm = llm or get_llm("qa")
-            problems = [f"{o.name}: {why}" for o, why in bad_tests]
-            gen = await generate_tests(
-                llm, candidates, qa_context(sdd), list_code_files(code_dir), files, problems, tokens, report.notes
-            )
-            if gen is None:
-                report.notes.append("the broken tests could not be rewritten")
-                break
-            files, fr_tests, sources = gen.files, gen.fr_tests, gen.sources
-            _apply_classification(candidates, gen.classification, fr_tests)
-            save_manifest(project_dir, write_tests(project_dir, files), prd_sha, reqs)
-            rewrites += 1
-        report.test_rewrites = rewrites
+        if backend_cwd is not None:
+            try:
+                problem = await ensure_backend_ready(commands, code_dir, bindir)
+                if problem:
+                    raise QAError(f"the backend is not ready. Run the gate / Fixer first. ({problem})")
+                problem = await ensure_test_deps(bindir, backend_cwd)
+                if problem:
+                    raise QAError(problem)
+                results, found = await run_layer(api_layer(backend_cwd), project_dir, reqs, *args)
+                per_layer.append(results)
+                report.global_failures += found
+            except (QAError, GateError, LLMError) as e:
+                failed_layer("api", e)
 
-        report.requirements, report.global_failures = build_results(reqs, fr_tests, outcomes, sources)
-        report.tests_dir = QA_DIR
+        if target is not None:
+            try:
+                if backend_cwd is not None:                   # dependencies of the server the browser talks to
+                    problem = await ensure_backend_ready(commands, code_dir, bindir)
+                    if problem:
+                        raise QAError(f"the backend is not ready. ({problem})")
+                await ensure_ui_deps(bindir, project_dir, backend_cwd is not None)
+                async with serve(target, code_dir, bindir) as app_url:
+                    results, found = await run_layer(ui_layer(project_dir, app_url), project_dir, reqs, *args)
+                per_layer.append(results)
+                report.global_failures += found
+            except (QAError, GateError, LLMError, UIError) as e:
+                failed_layer("ui", e)
+
+        if not per_layer:
+            raise QAError("; ".join(errors))
+        report.requirements = merge_results(per_layer)
+        report.tests_dir = ", ".join(d for d in (QA_DIR, "qa_ui_tests") if (project_dir / d).is_dir())
         finalize(report)
+        if errors:
+            report.error = "; ".join(errors)
+            if report.status == "passed":                     # half the evidence is missing
+                report.status = "incomplete"
     except (QAError, GateError) as e:
         report.status, report.error = "error", str(e)
         if reqs and not report.requirements:
@@ -1027,7 +1197,13 @@ def _skipped(report: QAReport, reqs: list[Requirement], reason: str) -> QAReport
     report.status = "skipped"
     report.error = reason
     report.requirements = [
-        RequirementResult(r.id, r.text, "untestable" if r.perf else "untested", r.reason or reason) for r in reqs
+        RequirementResult(
+            r.id,
+            r.text,
+            "untestable" if r.perf else "untested",
+            r.reason or reason,
+        )
+        for r in reqs
     ]
     report.summary = f"not run: {reason}"
     return report

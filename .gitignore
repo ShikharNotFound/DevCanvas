@@ -49,6 +49,9 @@ Agents/output/*/qa_tests/
 Agents/output/*/qa_manifest.json
 Agents/output/*/qa_report.json
 Agents/output/*/qa_junit.xml
+Agents/output/*/qa_ui_tests/
+Agents/output/*/qa_ui_manifest.json
+Agents/output/*/qa_ui_junit.xml
 
 # Editor and operating system files
 .DS_Store

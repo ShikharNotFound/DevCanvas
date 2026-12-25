@@ -2,7 +2,7 @@
 
 DevCanvas is an AI software engineering project with three parts: a Python CLI that turns a software idea into a generated codebase, a FastAPI API for account and project data, and a Next.js web interface.
 
-The CLI pipeline is implemented through QA for generated Python backends. The API provides registration, login, token refresh, current-user lookup, and user-scoped project CRUD. The web app has a landing page and login/register flow; the dashboard remains a placeholder, and the CLI pipeline is not connected to the API.
+The CLI pipeline is implemented through QA for generated Python APIs and Vite frontends. The API provides registration, login, token refresh, current-user lookup, and user-scoped project CRUD. The web app has a landing page and login/register flow; the dashboard remains a placeholder, and the CLI pipeline is not connected to the API.
 
 ## Repository layout
 
@@ -21,7 +21,7 @@ Generated projects are stored under `Agents/output/<project-slug>/`. Pipeline ar
 Project idea -> Product Manager -> Architect -> Developer -> Gate -> Fixer (if Gate fails) -> QA
 ```
 
-The Product Manager creates a product requirements document (PRD), and the Architect creates a system design document (SDD). The Developer generates the application. The Gate runs the SDD's checks and writes `gate_report.json`. If those checks fail, the Fixer attempts repairs. QA checks functional requirements through a generated Python backend's public HTTP API and writes `qa_report.json`; unsupported backends are reported as skipped. QA tests are locked by a manifest and can be regenerated with `--regen`.
+The Product Manager creates a product requirements document (PRD), and the Architect creates a system design document (SDD). The Developer generates the application. The Gate runs the SDD's checks and writes `gate_report.json`. If those checks fail, the Fixer attempts repairs. QA checks functional requirements in two layers, the Python backend's public HTTP API and the Vite frontend in headless Chromium (Playwright), and writes `qa_report.json`. A requirement passes only if every layer that tests it passes. UI tests are locked in `qa_ui_tests/`. UI testing needs the frontend and backend ports from the SDD (usually 5173 and 8000) to be free, so stop the DevCanvas API first. Set `DEVCANVAS_QA_UI=0` to turn it off. QA tests are locked by a manifest and can be regenerated with `--regen`.
 
 **Generated code execution:** the Gate and QA run generated code and install generated project dependencies using the current user's permissions. They are not a security sandbox. Run projects from sources you trust, or use a disposable container or VM without host credentials or sensitive files.
 
@@ -159,7 +159,7 @@ The standalone `python test_llm.py` and `python test_plan.py` scripts make LLM c
 
 ## Development status
 
-- **Agents:** PM, Architect, Developer, Gate, Fixer, and QA are implemented for CLI use. QA v1 supports generated Python backends through their HTTP APIs.
+- **Agents:** PM, Architect, Developer, Gate, Fixer, and QA are implemented for CLI use. QA v2 covers Python backends over HTTP and Vite frontends in a browser.
 - **Backend:** authentication and user-scoped project CRUD are implemented; Alembic manages the PostgreSQL schema.
 - **Frontend:** landing and login/register flows are implemented; dashboard and project-generation screens remain to be built.
 - **Integration:** project generation is not yet triggered from the web app or API. Human review checkpoints are not part of the LangGraph flow.
