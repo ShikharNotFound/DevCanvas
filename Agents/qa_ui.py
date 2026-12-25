@@ -81,6 +81,11 @@ Rules:
   `page.clock.install()` BEFORE `goto`, then advance time with `page.clock.run_for(milliseconds)`.
 - For canvas apps you may read state through `page.evaluate` (localStorage, comparing canvas.toDataURL() before and
   after an input). Do not assume global JavaScript variables: you do not know any.
+- After each add, edit or delete, use expect() to wait for the result on screen BEFORE the next action.
+- The snapshot may show an empty list, so row controls can be missing from it. Do not guess button names for
+  marking an item done; it is usually a checkbox inside the row. Use click(), then expect(...).to_be_checked().
+- Assert the state the requirement names. For "incomplete", expect the checkbox not_to_be_checked().
+- Do not test input that the page itself prevents (for example text longer than maxlength).
 - Every test is a plain `def` named `test_fr<NN>_<description>` with real assertions. No skip or xfail.
 - Allowed imports: pytest, playwright.sync_api and the Python standard library. No external URLs.
 - If a requirement cannot be observed honestly in a browser (internal constants, pure API behaviour, performance,
@@ -112,6 +117,20 @@ def browser():
 @pytest.fixture
 def app_url():
     return APP_URL
+
+
+@pytest.fixture(autouse=True)
+def clean_db():
+    import sqlite3
+    path = os.environ.get("QA_DB_PATH")
+    if path and os.path.exists(path):
+        con = sqlite3.connect(path, timeout=5)
+        with con:
+            query = "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+            for (name,) in con.execute(query).fetchall():
+                con.execute('DELETE FROM "' + name + '"')
+        con.close()
+    
 
 
 @pytest.fixture
@@ -310,6 +329,7 @@ async def serve(target: UITarget, code_dir: Path, bindir: Path):
                 if example.get("DATABASE_URL", "sqlite").startswith("sqlite"):
                     driver = example.get("DATABASE_URL", "sqlite:").split(":", 1)[0]   # keeps sqlite+aiosqlite
                     overrides["DATABASE_URL"] = f"{driver}:///{Path(tmp, 'qa.db').as_posix()}"
+                    os.environ["QA_DB_PATH"] = str(Path(tmp, "qa.db"))
                 benv = build_env(bindir, overrides)
                 py = resolve_program("python", benv)
                 argv = [py, "-m", "uvicorn", target.backend_app, "--port", str(target.backend_port)]
@@ -320,6 +340,8 @@ async def serve(target: UITarget, code_dir: Path, bindir: Path):
                                              "frontend", Path(tmp)))
             yield f"http://localhost:{target.frontend_port}"
         finally:
+
+            os.environ.pop("QA_DB_PATH", None)
             for proc in procs:
                 _kill_tree(proc)
                 try:

@@ -28,7 +28,11 @@ const App: React.FC = () => {
   const handleAddTask = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedTitle = newTaskTitle.trim();
-    if (!trimmedTitle) return;
+        if (!trimmedTitle) {
+          setError('Task title cannot be empty.');
+          return;
+        }
+        setError(null);
 
     try {
       const newTask = await createTask(trimmedTitle);
@@ -55,7 +59,7 @@ const App: React.FC = () => {
       await deleteTask(id);
       setTasks((prev) => prev.filter((task) => task.id !== id));
     } catch (err) {
-      setError('Failed to delete task.');
+      setError(err instanceof Error ? err.message : 'Failed to delete task.');
     }
   };
 

@@ -832,6 +832,11 @@ def triage(o: TestOutcome) -> tuple[str, str]:
         return "bad_test", f"the browser test could not drive the page: {o.message[:200]}"
     if re.search(r"fixture '[^']+' not found", text):
         return "bad_test", "a fixture the test uses does not exist"
+    
+    if "'LocatorAssertions' object has no attribute" in text:
+        return "bad_test", "the test called an assertion that does not exist"
+    
+    
     exc = re.search(r"\b([A-Za-z_][A-Za-z0-9_]*(?:Error|Exception))\b", o.message)
     exc_name = exc.group(1) if exc else ""
     if exc_name in BAD_TEST_EXCEPTIONS:
