@@ -78,7 +78,7 @@ from gate import (
     run_process,
     trim_output,
 )
-from llm import LLMError, get_llm
+from llm import LLMError, get_llm, LLM_ATTEMPTS
 from output_store import find_latest_project, get_project_dir, project_lock, read_project_file, safe_write_text
 from qa_ui import (
     PAGE_ERROR_MARK,
@@ -135,6 +135,9 @@ PERF_RE = re.compile(
     r"|\bconcurrent users\b|\brequests per second\b|\brps\b|\buptime\b|\bmemory usage\b"
     r"|\bcpu\b|\bram\b|\bload time\b|\bpage load\b|\bresponse time\b|\bwithin \d+)"
 )
+
+# With a window.__qa test hook (SDD 10.6) the browser tests can drive the fake clock, so plain durations are testable.
+DURATION_RE = re.compile(r"(?i)\b(?:within )?\d+(?:\.\d+)?\s*(?:ms|milliseconds?|seconds?|secs?)\b")
 
 FR_TEST_RE = re.compile(r"^test_fr(\d+)_", re.I)
 TEST_FILE_RE = re.compile(r"^(?:conftest|test_[A-Za-z0-9_]+)\.py$")
@@ -300,7 +303,7 @@ _FR_ITEM_RE = re.compile(
 
 
 def _clean_text(text: str) -> str:
-    text = text.replace("**", "").replace("__", "")
+    text = text.replace("**", "")                       # keep "__": it is part of names like window.__qa
     return re.sub(r"\s+", " ", text).strip(" |\t")
 
 
@@ -332,13 +335,13 @@ def _functional_section(prd: str) -> str:
     return rest[:nxt.start()] if nxt else rest
 
 
-def parse_requirements(prd: str) -> list[Requirement]:
+def parse_requirements(prd: str, has_hook: bool = False) -> list[Requirement]:
     """FR-nn items from the 'Functional Requirements' section (or the whole PRD if that section is missing)."""
     reqs = _parse_fr_lines(_functional_section(prd))
     if not reqs:
         reqs = _parse_fr_lines(prd)
     for r in reqs:
-        if PERF_RE.search(r.text):
+        if PERF_RE.search(DURATION_RE.sub("", r.text) if has_hook else r.text):
             r.perf, r.testable = True, False
             r.reason = "timing / performance / hardware claim: cannot be checked reliably in a test sandbox"
     return reqs[:MAX_REQUIREMENTS]
@@ -429,7 +432,7 @@ def build_prompt(
 
 async def ask_llm(llm, user: str, tokens: list[int], system: str = QA_PROMPT) -> str:
     last: Optional[Exception] = None
-    for attempt in range(3):
+    for attempt in range(LLM_ATTEMPTS):
         if tokens[0] >= TOKEN_BUDGET:
             raise QAError(f"QA token budget of {TOKEN_BUDGET} exhausted")
         try:
@@ -446,8 +449,8 @@ async def ask_llm(llm, user: str, tokens: list[int], system: str = QA_PROMPT) ->
                 raise
             last = e
             log.warning("QA model call failed (%s); retrying", e or type(e).__name__)
-            await asyncio.sleep(2 ** (attempt + 1))
-    raise QAError(f"the model failed after 3 attempts: {last or 'timed out'}")
+            await asyncio.sleep(min(30, 2 ** (attempt + 1)))
+    raise QAError(f"the model failed after {LLM_ATTEMPTS} attempts: {last or 'timed out'}")
 
 
 def _parse_reply(data: dict) -> tuple[dict[str, str], dict[int, dict], list[str]]:
@@ -833,6 +836,8 @@ def triage(o: TestOutcome) -> tuple[str, str]:
     if re.search(r"fixture '[^']+' not found", text):
         return "bad_test", "a fixture the test uses does not exist"
     
+    if "ValueError: Unsupported type:" in text:          # expect(number) / expect(str): only the test can fix this
+        return "bad_test", "expect() only accepts a Page, Locator or APIResponse; use a plain assert for values"
     if "'LocatorAssertions' object has no attribute" in text:
         return "bad_test", "the test called an assertion that does not exist"
     
@@ -1002,6 +1007,8 @@ async def run_layer(
         save_manifest(project_dir, hashes, prd_sha, reqs, layer.manifest)
 
     manifest = None if regenerate else load_manifest(project_dir, layer.manifest)
+    if manifest is not None and not any(qa_dir.glob("test_*.py")):
+        manifest = None                               # an empty test set is never worth locking: ask again
     if manifest is not None:
         changed = verify_manifest(project_dir, manifest, layer.tests_dir)
         if changed:
@@ -1032,7 +1039,7 @@ async def run_layer(
             raise QAError("could not obtain acceptable tests from the model: " + "; ".join(report.notes[-1:]))
         files, fr_tests, sources, classification = gen.files, gen.fr_tests, gen.sources, gen.classification
     _apply_classification(candidates, classification, fr_tests)
-    if manifest is None:
+    if manifest is None and files:
         lock_tests(files)
 
     outcomes: list[TestOutcome] = []
@@ -1100,7 +1107,7 @@ async def run_qa(project_slug: str, regenerate: bool = False) -> QAReport:
             raise QAError(f"{code_dir} does not exist. Run the Developer first.")
         prd = read_project_file(project_slug, "prd.md")
         sdd = read_project_file(project_slug, "sdd.md")
-        reqs = parse_requirements(prd)
+        reqs = parse_requirements(prd, has_hook="window.__qa" in sdd)
         if not reqs:
             raise QAError("no FR-nn requirements were found in prd.md")
         log.info("QA: %d requirements, %d look untestable by timing/hardware wording", len(reqs), sum(r.perf for r in reqs))

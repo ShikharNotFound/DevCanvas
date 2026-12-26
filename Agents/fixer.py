@@ -57,7 +57,7 @@ from developer_agent import (
     wrap_untrusted,
 )
 from gate import GateReport, StepResult, run_gate
-from llm import LLMError, get_llm
+from llm import LLMError, get_llm, LLM_ATTEMPTS
 from output_store import get_project_dir, project_lock, read_project_file, safe_write_text
 
 log = logging.getLogger("devcanvas.fixer")
@@ -331,7 +331,7 @@ def apply_patch(project_dir, code_dir, data: dict, round_no: int, entry: RoundLo
 # ── The loop ─────────────────────────────────────────────────────────────────
 async def _ask(llm, prompt: str, tokens: list[int]) -> str:
     last: Optional[Exception] = None
-    for attempt in range(3):
+    for attempt in range(LLM_ATTEMPTS):
         if tokens[0] >= TOKEN_BUDGET:
             raise RuntimeError(f"fixer token budget of {TOKEN_BUDGET} exhausted")
         try:
@@ -347,8 +347,8 @@ async def _ask(llm, prompt: str, tokens: list[int]) -> str:
             if isinstance(e, LLMError) and not e.retryable:
                 raise
             last = e
-            await asyncio.sleep(2 ** (attempt + 1))
-    raise RuntimeError(f"LLM failed after 3 attempts: {last}")
+            await asyncio.sleep(min(30, 2 ** (attempt + 1)))
+    raise RuntimeError(f"LLM failed after {LLM_ATTEMPTS} attempts: {last}")
 
 
 async def _fix_one(

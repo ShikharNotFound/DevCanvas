@@ -19,6 +19,7 @@ Verify the default model names below against your provider's current model list.
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import re
 from abc import ABC, abstractmethod
@@ -32,6 +33,8 @@ load_dotenv()
 DEFAULT_TIMEOUT = float(os.getenv("LLM_TIMEOUT", "120"))
 DEFAULT_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "8192"))
 SDK_MAX_RETRIES = int(os.getenv("LLM_SDK_RETRIES", "2"))
+
+LLM_ATTEMPTS = max(1, int(os.getenv("DEVCANVAS_LLM_ATTEMPTS", "5")))   # tries per request, all agents
 
 JSON_HINT = "\n\nRespond with a single valid JSON object and nothing else (no prose, no markdown fences)."
 
@@ -73,6 +76,18 @@ def _require_env(name: str) -> str:
     if not value:
         raise RuntimeError(f"{name} is not set. Add it to your .env file.")
     return value
+
+
+async def with_retry(call):
+    """Await call() again after a temporary provider error. Used by agents without their own retry loop."""
+    for attempt in range(1, LLM_ATTEMPTS + 1):
+        try:
+            return await call()
+        except LLMError as e:
+            if not e.retryable or attempt == LLM_ATTEMPTS:
+                raise
+            print(f"LLM request failed ({e}). Retry {attempt}/{LLM_ATTEMPTS - 1}...")
+            await asyncio.sleep(min(30, 2 ** attempt))
 
 
 # ── Base class ───────────────────────────────────────────────────────────────

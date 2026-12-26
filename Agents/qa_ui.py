@@ -73,12 +73,18 @@ Rules:
   empty storage for every test) and `app_url`. Start each test with `page.goto(app_url)`.
 - Test only what a user can see or do, plus browser storage. Check outcomes with `expect(...)` from
   playwright.sync_api. Prefer get_by_role, get_by_placeholder, get_by_label and get_by_text.
+- `expect()` accepts ONLY a Page, Locator or APIResponse. For numbers, strings, booleans and dicts returned by
+  `page.evaluate` use a plain `assert`, for example `assert state["boss"]["hp"] == 290`.
 - A selector must match exactly one element where you act on it. Scope list items with
   `page.get_by_role("listitem").filter(has_text=title)`.
 - The backend (if any) keeps data between tests: use unique values (uuid.uuid4().hex) and never assert the total
   size of a list. To check an empty or error state, mock the response with `page.route(...)` before `goto`.
 - No sleeping and no `wait_for_timeout`. For time-driven behaviour (games, timers, animation) call
   `page.clock.install()` BEFORE `goto`, then advance time with `page.clock.run_for(milliseconds)`.
+- If CONTRACTS define `window.__qa`, use it through `page.evaluate`: `getState()` to check results and
+  `setState(...)` to reach a situation (for example boss health 1). Then perform the real user action (key press,
+  click, clock advance) and check what changed. Never use setState to produce the outcome you are testing.
+  Requirements observable this way ARE testable.
 - For canvas apps you may read state through `page.evaluate` (localStorage, comparing canvas.toDataURL() before and
   after an input). Do not assume global JavaScript variables: you do not know any.
 - After each add, edit or delete, use expect() to wait for the result on screen BEFORE the next action.

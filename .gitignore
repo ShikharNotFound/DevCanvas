@@ -53,6 +53,8 @@ Agents/output/*/qa_ui_tests/
 Agents/output/*/qa_ui_manifest.json
 Agents/output/*/qa_ui_junit.xml
 
+Agents/output/*
+
 # Editor and operating system files
 .DS_Store
 Thumbs.db

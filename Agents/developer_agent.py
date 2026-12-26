@@ -33,8 +33,8 @@ from typing import Awaitable, Callable, Literal, Optional, Protocol
 
 from filelock import Timeout as LockTimeout
 from pydantic import BaseModel, Field, ValidationError, field_validator
-
-from llm import LLMError, LLMResult, get_llm
+from designer_agent import design_block
+from llm import LLMError, LLMResult, get_llm, LLM_ATTEMPTS
 from output_store import (
     get_project_dir,
     list_projects,
@@ -61,8 +61,7 @@ MAX_FILE_BYTES = 1_000_000
 MAX_REPAIRS = 2                                        # repair attempts per file
 MAX_CONCURRENCY = max(1, _env_int("DEVCANVAS_CONCURRENCY", 3))
 TOKEN_BUDGET = _env_int("DEVCANVAS_TOKEN_BUDGET", 2_000_000)   # input+output tokens per run
-LLM_ATTEMPTS = 3                                       # outer retries for transient LLM errors
-LLM_OUTER_TIMEOUT_S = 300                              # safety net above the SDK's own timeout
+LLM_OUTER_TIMEOUT_S = 600                              # safety net above the SDK's own timeout
 PLAN_MAX_TOKENS = 4096
 FILE_MAX_TOKENS = 8192
 VERIFY_DEPS = os.getenv("DEVCANVAS_VERIFY_DEPS", "1") == "1"
@@ -926,6 +925,7 @@ class DeveloperAgent:
                 f"sdd.md is {len(sdd)} chars (limit {MAX_SDD_CHARS}). Shorten it, or raise DEVCANVAS_MAX_SDD_CHARS. "
                 "It is not truncated silently because the file structure section might be cut off."
             )
+        sdd += design_block(self.project_slug)
         self.sdd = sdd
         self.sdd_hash = hashlib.sha256(sdd.encode("utf-8")).hexdigest()
 

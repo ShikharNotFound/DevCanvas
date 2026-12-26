@@ -5,7 +5,7 @@ import re
 from dotenv import load_dotenv
 
 from output_store import save_text
-from llm import get_llm
+from llm import get_llm, with_retry
 
 load_dotenv()
 
@@ -176,7 +176,7 @@ async def run_pm_agent(project_slug: str, project_description: str) -> str:
 
     for attempt in range(1, MAX_PRD_ATTEMPTS + 1):
         print(f"[PM Agent] Calling LLM (attempt {attempt}/{MAX_PRD_ATTEMPTS})...")
-        res = await call_llm(PM_SYSTEM_PROMPT, user_msg)
+        res = await with_retry(lambda: call_llm(PM_SYSTEM_PROMPT, user_msg))
         prd = _clean_prd(res.text)
         errors, warnings = validate_prd(prd)
         if res.truncated:

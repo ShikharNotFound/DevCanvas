@@ -26,6 +26,11 @@ from qa_agent import format_report, run_qa, to_step_results
 MAX_QA_FIX_ROUNDS = int(os.getenv("DEVCANVAS_QA_FIX_ROUNDS", "3"))
 
 
+def _sources(code_dir) -> dict:
+    skip = {"node_modules", "dist", "build", "__pycache__", ".venv"}
+    return {p: p.read_bytes() for p in code_dir.rglob("*") if p.is_file() and not skip & set(p.parts)}
+
+
 def final_label(gate_passed: bool, qa_status: str) -> str:
     """verified: gate and QA pass. built: gate passes but QA could not prove it. failed: something is broken."""
     if not gate_passed or qa_status == "failed":
@@ -56,7 +61,7 @@ async def run_qa_loop(slug: str) -> tuple[str, str]:
         except LockTimeout:
             print("Another agent is running for this project.")
             break
-        changed = False
+        before = _sources(code_dir)
         try:
             bindir = await ensure_venv(project_dir / ".gate_venv")
             environment = await capture_environment(bindir, code_dir)
@@ -68,12 +73,12 @@ async def run_qa_loop(slug: str) -> tuple[str, str]:
                     environment=environment,
                 )
                 history.append(entry)
-                changed = changed or bool(entry.written or entry.deleted)
                 print(f"diagnosis: {entry.diagnosis or entry.error}\nchanged: {entry.written + entry.deleted}")
         finally:
             lock.release()
         safe_write_text(project_dir, "qa_fix_log.json", json.dumps([asdict(e) for e in history], indent=2))
-        if not changed:
+        if _sources(code_dir) == before:      # rewriting identical files is not a fix
+            print("The Fixer made no real change, so the QA fix loop is stopping.")
             break
 
         gate_passed = (await run_gate(slug)).passed

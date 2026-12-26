@@ -3,9 +3,10 @@ import os
 import re
 from dotenv import load_dotenv
 
-from output_store import save_text, read_project_file
-from llm import get_llm
 
+from output_store import save_text, read_project_file
+from llm import get_llm, with_retry
+from designer_agent import design_block
 load_dotenv()
 
 MAX_PRD_CHARS = 20_000
@@ -84,6 +85,9 @@ For every file that another file imports, list its exports with exact names and 
 - Backend: module path | exported names | function signatures (name, parameters, return type).
 - Frontend: module path | exported names | for hooks, the exact names of the returned values and functions; for components, the exact props.
 Signatures only. No bodies.
+For canvas, game or other real-time frontends, also require a test hook `window.__qa`, set by the entry module:
+`getState()` returns a plain copy of the live state and `setState(partial)` overwrites parts of it. List the exact
+field names. All timing must use requestAnimationFrame, setTimeout, Date.now or performance.now.
 
 ### 10.7 Commands
 One fenced block, language tag `yaml`, with exactly these keys. Use the value `none` only if a step truly does not apply. Every command must run from the project root and work on a clean checkout.
@@ -240,17 +244,18 @@ async def run_architect_agent(project_slug: str) -> str:
         print(f"[Architect Agent] Compressed {original_len} → {len(prd)} chars")
 
     # 3. Generate the SDD, validating and retrying once with specific feedback
+    prd += design_block(project_slug)
     user_msg = prd
     sdd = ""
     problems: list[str] = []
     for attempt in range(1, MAX_SDD_ATTEMPTS + 1):
         print(f"[Architect Agent] Calling LLM (attempt {attempt}/{MAX_SDD_ATTEMPTS})...")
-        res = await llm.generate(
+        res = await with_retry(lambda: llm.generate(
             system=ARCHITECT_SYSTEM_PROMPT,
             user=user_msg,
             temperature=0.2,
             max_tokens=ARCHITECT_MAX_TOKENS,
-        )
+        ))
         sdd = _clean_sdd(res.text)
         problems = validate_sdd(sdd)
         if res.truncated:
