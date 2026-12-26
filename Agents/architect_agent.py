@@ -90,7 +90,8 @@ For canvas, game or other real-time frontends, also require a test hook `window.
 field names. All timing must use requestAnimationFrame, setTimeout, Date.now or performance.now.
 
 ### 10.7 Commands
-One fenced block, language tag `yaml`, with exactly these keys. Use the value `none` only if a step truly does not apply. Every command must run from the project root and work on a clean checkout.
+One fenced block, language tag `yaml`, with exactly these keys. Use the value `none` only if a step truly does not apply. Every command must run from the project root and work on a clean checkout: start it with `cd backend && ` or
+`cd frontend && ` when that part lives in a subfolder. There is no lockfile, so use `npm install`, never `npm ci`.
 ```yaml
 backend_install: <command>
 backend_import_check: <command that imports the app entrypoint and exits 0 on success>

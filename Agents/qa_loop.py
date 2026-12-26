@@ -47,7 +47,7 @@ async def run_qa_loop(slug: str) -> tuple[str, str]:
         print("The gate does not pass, so QA was not run.")
         return "failed", "not run"
 
-    tokens, history = [0], []
+    tokens, history, unchanged = [0], [], 0
     report = await run_qa(slug)
     print(format_report(report))
     for round_no in range(1, MAX_QA_FIX_ROUNDS + 1):
@@ -78,8 +78,18 @@ async def run_qa_loop(slug: str) -> tuple[str, str]:
             lock.release()
         safe_write_text(project_dir, "qa_fix_log.json", json.dumps([asdict(e) for e in history], indent=2))
         if _sources(code_dir) == before:      # rewriting identical files is not a fix
-            print("The Fixer made no real change, so the QA fix loop is stopping.")
-            break
+            this_round = history[-len(steps):]
+            if all(e.error and "LLM failed" in e.error for e in this_round):
+                print("The model provider kept failing, so no fix was tried. Run qa_loop.py again later.")
+                break
+            unchanged += 1
+            if unchanged >= 2:
+                print("The Fixer made no real change twice, so the QA fix loop is stopping.")
+                break
+            for e in this_round:               # the next attempt sees this in its history
+                e.diagnosis = f"CHANGED NOTHING, try a different fix. {e.diagnosis}"[:500]
+            continue
+        unchanged = 0
 
         gate_passed = (await run_gate(slug)).passed
         if not gate_passed:                    # the QA fix broke the build: let the normal Fixer repair it

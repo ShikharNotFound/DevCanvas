@@ -74,6 +74,7 @@ from gate import (
     find_suspect_files,
     parse_command,
     parse_commands,
+    resolve_commands,
     resolve_program,
     run_process,
     trim_output,
@@ -1118,7 +1119,7 @@ async def run_qa(project_slug: str, regenerate: bool = False) -> QAReport:
             return _skipped(report, reqs, "every requirement is a timing / performance claim")
 
         try:
-            commands = parse_commands(sdd)
+            commands = resolve_commands(parse_commands(sdd), project_dir / "code")
         except GateError as e:
             return _skipped(report, reqs, f"cannot read the SDD commands: {e}")
 

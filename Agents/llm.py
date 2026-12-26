@@ -90,6 +90,45 @@ async def with_retry(call):
             await asyncio.sleep(min(30, 2 ** attempt))
 
 
+# ── Replies cut off at the output limit ───────────────────────────────────────
+CONTINUE_ROUNDS = int(os.getenv("DEVCANVAS_CONTINUE_ROUNDS", "4"))
+_TAIL_CHARS = 3000
+
+
+def _join(head: str, tail: str) -> str:
+    """Append a continuation, dropping a code fence or repeated text at the seam."""
+    # A continuation re-opened in a fence, unless the reply itself contains fences (Markdown files).
+    if tail.lstrip().startswith("```") and (head.lstrip().startswith("```") or "```" not in head):
+        tail = tail.lstrip().split("\n", 1)[-1].rstrip().removesuffix("```").removesuffix("\n")
+    for n in range(min(len(head), len(tail), _TAIL_CHARS), 19, -1):   # under 20 chars may be a real repeat
+        if head.endswith(tail[:n]):
+            return head + tail[n:]
+    line = head.rsplit("\n", 1)[-1]             # models often restart the line that was cut
+    if len(line.strip()) >= 8 and tail.startswith(line):
+        return head + tail[len(line):]
+    return head + tail
+
+
+async def finish_truncated(ask, user: str, first: LLMResult, rounds: int = CONTINUE_ROUNDS) -> LLMResult:
+    """
+    Ask the model to carry on where it stopped until the reply is complete.
+    `ask(prompt)` must make a plain-text (not JSON mode) request with the same system prompt.
+    The result is still marked truncated if it never finishes.
+    """
+    res = first
+    for _ in range(rounds):
+        if not res.truncated:
+            break
+        more = await ask(
+            f"{user}\n\nYour reply was cut off at the output limit. It currently ends like this:\n"
+            f"<CUT_OFF_TAIL>\n{res.text[-_TAIL_CHARS:]}\n</CUT_OFF_TAIL>\n"
+            "Continue from the exact next character. Output only the remaining text: "
+            "no repetition, no explanation, no code fences."
+        )
+        res = LLMResult(text=_join(res.text, more.text), truncated=more.truncated)
+    return res
+
+
 # ── Base class ───────────────────────────────────────────────────────────────
 class LLMClient(ABC):
     model: str = "unknown"

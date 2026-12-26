@@ -34,7 +34,7 @@ from typing import Awaitable, Callable, Literal, Optional, Protocol
 from filelock import Timeout as LockTimeout
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from designer_agent import design_block
-from llm import LLMError, LLMResult, get_llm, LLM_ATTEMPTS
+from llm import LLMError, LLMResult, finish_truncated, get_llm, LLM_ATTEMPTS
 from output_store import (
     get_project_dir,
     list_projects,
@@ -63,7 +63,8 @@ MAX_CONCURRENCY = max(1, _env_int("DEVCANVAS_CONCURRENCY", 3))
 TOKEN_BUDGET = _env_int("DEVCANVAS_TOKEN_BUDGET", 2_000_000)   # input+output tokens per run
 LLM_OUTER_TIMEOUT_S = 600                              # safety net above the SDK's own timeout
 PLAN_MAX_TOKENS = 4096
-FILE_MAX_TOKENS = 8192
+FILE_MAX_TOKENS = _env_int("DEVCANVAS_FILE_MAX_TOKENS", 8192)
+FILE_MAX_TOKENS_CEILING = max(32_000, FILE_MAX_TOKENS)  # for models that spend the whole limit on reasoning
 VERIFY_DEPS = os.getenv("DEVCANVAS_VERIFY_DEPS", "1") == "1"
 MAX_INTERFACE_CHARS = 12_000                           # cap on dependency context per file
 
@@ -143,6 +144,7 @@ You will receive:
 - <TASK>: the file to write
 
 Return ONLY the raw file contents. No markdown fences. No explanations.
+Write compact code: no banner comments, no repeated blocks, no sample data.
 No placeholders such as "...", "TODO" or "implement later". Write complete, runnable code.
 
 Completeness rules:
@@ -899,11 +901,20 @@ class DeveloperAgent:
                 if not e.retryable:
                     raise                                              # 401 / 400 will never succeed
                 last = e
+                if "finish_reason=length" in str(e) or "stop_reason=max_tokens" in str(e):
+                    max_tokens = min(max_tokens * 2, FILE_MAX_TOKENS_CEILING)   # nothing came back: allow more
             delay = min(30.0, 2.0 ** (attempt + 1)) + random.random()
             log.warning("LLM error (%s). retry %d/%d in %.1fs", last, attempt + 1, LLM_ATTEMPTS - 1, delay)
             if attempt < LLM_ATTEMPTS - 1:
                 await asyncio.sleep(delay)
         raise last or LLMError("LLM call failed")
+
+    async def _ask_file(self, prompt: str) -> LLMResult:
+        """A whole file, continued over several replies if it does not fit in one."""
+        first = await self._ask(FILE_PROMPT, prompt, max_tokens=FILE_MAX_TOKENS)
+        return await finish_truncated(
+            lambda p: self._ask(FILE_PROMPT, p, max_tokens=FILE_MAX_TOKENS), prompt, first
+        )
 
     # ── State (crash-safe resume) ──
     @property
@@ -1043,7 +1054,7 @@ class DeveloperAgent:
                     prompt += "\n" + wrap_untrusted("PREVIOUS_ATTEMPT", previous)
                 if note:
                     prompt += "\n" + wrap_untrusted("REVIEWER_NOTE", note) + "\nFix the problems described and return the full file."
-            res = await self._ask(FILE_PROMPT, prompt, max_tokens=FILE_MAX_TOKENS)
+            res = await self._ask_file(prompt)
             content, truncated = self._clean(target.path, res)
             issues = await self._validate(target.path, content, truncated)
 
@@ -1053,12 +1064,14 @@ class DeveloperAgent:
                 problems = "\n".join(f"- {i.message}" for i in issues)
                 if truncated:
                     problems += "\n- Your output hit the token limit. Rewrite the file more compactly so it fits."
+                # An unfinished file is not worth sending back: it wastes input and invites the same length.
+                previous_block = "" if truncated else wrap_untrusted("PREVIOUS_ATTEMPT", content) + "\n"
                 fix = (
-                    f"{prompt}\n{wrap_untrusted('PREVIOUS_ATTEMPT', content)}\n"
+                    f"{prompt}\n{previous_block}"
                     f"{wrap_untrusted('PROBLEMS', problems)}\n"
                     "Return the complete corrected file."
                 )
-                res = await self._ask(FILE_PROMPT, fix, max_tokens=FILE_MAX_TOKENS)
+                res = await self._ask_file(fix)
                 new_content, new_trunc = self._clean(target.path, res)
                 if not new_content.strip():
                     break
@@ -1078,16 +1091,18 @@ class DeveloperAgent:
         log.info("Phase 2: generating %d files (concurrency %d)", total, MAX_CONCURRENCY)
         sem = asyncio.Semaphore(MAX_CONCURRENCY)
         counter = {"n": 0}
+        fresh: set[str] = set()     # written this run, so anything built on them is out of date
 
         async def run_one(t: PlannedFile) -> None:
             existing = self.results.get(t.path)
-            if existing and not existing.blocked:
+            if existing and not existing.blocked and not fresh.intersection(t.depends_on):
                 counter["n"] += 1
                 log.info("(%d/%d) %s: reused from previous run", counter["n"], total, t.path)
                 return
             async with sem:
                 r = await self._generate_file(t)
             self.results[t.path] = r
+            fresh.add(t.path)
             self._save_state()
             counter["n"] += 1
             status = "BLOCKED" if r.blocked else ("warnings" if r.issues else "clean")

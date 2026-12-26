@@ -57,7 +57,7 @@ from developer_agent import (
     wrap_untrusted,
 )
 from gate import GateReport, StepResult, run_gate
-from llm import LLMError, get_llm, LLM_ATTEMPTS
+from llm import finish_truncated, LLMError, get_llm, LLM_ATTEMPTS
 from output_store import get_project_dir, project_lock, read_project_file, safe_write_text
 
 log = logging.getLogger("devcanvas.fixer")
@@ -362,6 +362,16 @@ async def _ask(llm, prompt: str, tokens: list[int]) -> str:
                 timeout=FIX_LLM_TIMEOUT_S,
             )
             tokens[0] += res.total_tokens
+            if res.truncated:
+                async def more(p: str):
+                    r = await asyncio.wait_for(
+                        llm.generate(system=FIX_PROMPT, user=p, temperature=0.1, max_tokens=FIX_MAX_TOKENS),
+                        timeout=FIX_LLM_TIMEOUT_S,
+                    )
+                    tokens[0] += r.total_tokens
+                    return r
+
+                res = await finish_truncated(more, prompt, res)
             if res.truncated:
                 raise LLMError("patch was cut off at the token limit", retryable=True)
             return res.text

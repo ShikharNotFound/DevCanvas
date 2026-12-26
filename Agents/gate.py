@@ -188,6 +188,37 @@ def parse_command(cmd: str, code_dir: Path) -> tuple[Path, dict[str, str], list[
     return cwd, env, tokens
 
 
+_LEADING_CD_RE = re.compile(r"^\s*cd\s+\S+\s*&&")
+_PART_MARKERS = {
+    "backend": ("requirements.txt", "pyproject.toml", "setup.py"),
+    "frontend": ("package.json",),
+}
+
+
+def resolve_commands(commands: dict[str, Optional[str]], code_dir: Path) -> dict[str, Optional[str]]:
+    """
+    Fit the SDD's commands to what was actually generated. The Architect often writes them as if they
+    run inside backend/ or frontend/ (`pip install -r requirements.txt`), and asks for `npm ci`
+    although there is no lockfile at first
+    and the Fixer later edits package.json. No fix to the project's code can repair either.
+    """
+    fixed: dict[str, Optional[str]] = {}
+    for key, cmd in commands.items():
+        part = key.split("_", 1)[0]
+        markers = _PART_MARKERS.get(part)
+        if cmd and markers:
+            sub = code_dir / part
+            in_subfolder = any((sub / m).is_file() for m in markers) and not any((code_dir / m).is_file() for m in markers)
+            # A command that already names the folder (cd, --prefix, a path) is left alone.
+            if in_subfolder and not _LEADING_CD_RE.match(cmd) and not re.search(rf"\b{part}\b", cmd):
+                cmd = f"cd {part} && {cmd}"
+            if key == "frontend_install":
+                # Always `install`: even once a lockfile exists, `ci` fails as soon as the Fixer edits package.json.
+                cmd = re.sub(r"\bnpm((?:\s+--prefix[=\s]+\S+)?)\s+(?:ci|clean-install)\b", r"npm\1 install", cmd)
+        fixed[key] = cmd
+    return fixed
+
+
 # ── Environment ──────────────────────────────────────────────────────────────
 def _venv_bin(venv: Path) -> Path:
     return venv / ("Scripts" if os.name == "nt" else "bin")
@@ -422,6 +453,7 @@ async def run_gate(project_slug: str, stacks: Optional[list[str]] = None) -> Gat
         commands = parse_commands(read_project_file(project_slug, "sdd.md"))
         if "frontend_typecheck" not in commands and (code_dir / "frontend" / "tsconfig.json").is_file():
             commands["frontend_typecheck"] = DEFAULT_TYPECHECK
+        commands = resolve_commands(commands, code_dir)
         report.commands = commands
         bindir = await ensure_venv(project_dir / ".gate_venv")
         wanted = [s for s in STACKS if stacks is None or s in stacks]

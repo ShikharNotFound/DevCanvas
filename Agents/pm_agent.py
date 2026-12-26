@@ -10,7 +10,7 @@ from llm import get_llm, with_retry
 load_dotenv()
 
 MAX_DESCRIPTION_CHARS = 8_000
-MAX_PRD_CHARS = 12_000        # the Architect compresses PRDs above 20_000; stay well below that
+MAX_PRD_CHARS = 20_000        # the Architect compresses PRDs above 20_000; stay well below that
 PM_MAX_TOKENS = int(os.getenv("PM_MAX_TOKENS", "6000"))
 MAX_PRD_ATTEMPTS = 5          # Tries
 
