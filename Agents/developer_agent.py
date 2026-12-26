@@ -145,6 +145,10 @@ You will receive:
 Return ONLY the raw file contents. No markdown fences. No explanations.
 No placeholders such as "...", "TODO" or "implement later". Write complete, runnable code.
 
+Completeness rules:
+- Implement every behaviour the SDD and visual design assign to this file, in full. A simplified stand-in (for
+  example flat rectangles where the design describes a detailed car) is a failure, not a first version.
+
 Consistency rules:
 - Only import names that appear in <INTERFACES>, or that the <MANIFEST> says a file exports. Match names, argument
   lists and casing exactly. Do not invent modules, functions or props.
@@ -181,6 +185,10 @@ def strip_fences(text: str, path: str = "") -> str:
         if m:
             text = text[m.end():]
     if not text.startswith("```"):
+        # Any other explanation above a fenced file: keep only what is inside the one fenced block.
+        fences = list(re.finditer(r"^```[\w+.-]*[ \t]*$", text, re.M))
+        if len(fences) == 2 and not re.search(r"[;{=]", text[:fences[0].start()]):
+            return text[fences[0].end():fences[1].start()].strip("\n")
         return text
 
     body = text.split("\n", 1)[1] if "\n" in text else ""
@@ -460,6 +468,13 @@ def static_checks(path: str, content: str, truncated: bool = False) -> list[Issu
 
     if not is_doc and content.lstrip().startswith("```"):
         issues.append(Issue("block", "stray markdown fence at top of file"))
+
+    if lower.endswith((".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs")):
+        # "Here is the updated file ..." written as code. No real first line is a capitalised run of plain words.
+        if re.match(r"\s*[A-Z][a-z']*[,:]?(?: +[A-Za-z'`]+[,:.]?){3,}", content):
+            issues.append(Issue("block", "file starts with an English sentence instead of code; return only code"))
+        if re.search(r"^```[\w+.-]*[ \t]*\Z", content.rstrip(), re.M):
+            issues.append(Issue("block", "stray markdown fence at end of file"))
 
     for pattern, label in SECRET_PATTERNS:
         if pattern.search(content):

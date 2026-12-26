@@ -168,6 +168,8 @@ async def run_pm_agent(project_slug: str, project_description: str) -> str:
     """Generates the PRD, validates it, saves it, and returns the saved path."""
     description = _check_description(project_description)
     print(f"[PM Agent] Received description for project: {project_slug}")
+    # The Architect reads this too, so a constraint such as "no backend" cannot get lost in the PRD.
+    save_text(project_slug, "description.txt", description)
 
     user_msg = "<PROJECT_DESCRIPTION>\n" + description.replace("</PROJECT_DESCRIPTION>", "<\\/PROJECT_DESCRIPTION>") + "\n</PROJECT_DESCRIPTION>"
     prd = ""

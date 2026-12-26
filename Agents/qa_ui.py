@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+from output_store import safe_join
 from gate import (
     INSTALL_TIMEOUT_S,
     GateError,
@@ -71,6 +72,9 @@ Return ONLY a JSON object, no markdown fences:
 Rules:
 - conftest.py already exists; do NOT write it. It gives you two fixtures: `page` (a fresh Playwright sync Page with
   empty storage for every test) and `app_url`. Start each test with `page.goto(app_url)`.
+- For a game, play it. Drive it with real key presses and read window.__qa.getState() to check that it behaves:
+  the player moves, opponents move on their own, hazards and pickups have an effect, and the game can be finished
+  and restarted. Use setState only to skip long waits, never to set the outcome you are checking.
 - Test only what a user can see or do, plus browser storage. Check outcomes with `expect(...)` from
   playwright.sync_api. Prefer get_by_role, get_by_placeholder, get_by_label and get_by_text.
 - `expect()` accepts ONLY a Page, Locator or APIResponse. For numbers, strings, booleans and dicts returned by
@@ -204,14 +208,25 @@ def _port_from(cmd: Optional[str], default: int) -> int:
     return int(m.group(1)) if m else default
 
 
+def _npm_folder(cwd: Path, argv: list[str]) -> Path:
+    """The folder npm really works in: `npm --prefix frontend run build` means frontend/, not cwd."""
+    for i, arg in enumerate(argv):
+        if arg in ("--prefix", "-C") and i + 1 < len(argv):
+            return safe_join(cwd, argv[i + 1])
+        if arg.startswith("--prefix="):
+            return safe_join(cwd, arg.split("=", 1)[1])
+    return cwd
+
+
 def detect_frontend(code_dir: Path, commands: dict, backend_dir: Optional[Path]) -> tuple[Optional[UITarget], str]:
     """-> (target, "") or (None, why the browser layer cannot run)."""
     cmd = commands.get("frontend_build")
     if not cmd:
         return None, "the SDD lists no frontend build command"
     try:
-        cwd, _env, _argv = parse_command(cmd, code_dir)
-    except GateError as e:
+        cwd, _env, argv = parse_command(cmd, code_dir)
+        cwd = _npm_folder(cwd, argv)
+    except (GateError, ValueError) as e:
         return None, f"cannot read the frontend build command: {e}"
     try:
         pkg = json.loads((cwd / "package.json").read_text(encoding="utf-8"))

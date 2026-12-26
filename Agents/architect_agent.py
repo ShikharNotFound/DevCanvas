@@ -107,6 +107,11 @@ frontend_run: <command>
 Technical concerns NOT addressed in this design.
 
 Rules:
+- The user's own description and the technologies it names are binding. Never swap them or add to them.
+- If the project needs no backend: Section 5 says "None. This project has no backend.", Section 3 has no
+  backend folder or Python files, all four backend_* commands are `none`, and the frontend lives in the project
+  root (package.json and index.html at the top level). Do not add React or any UI framework unless it is asked for.
+- If the frontend is in a subfolder, write its commands as `cd frontend && ...`, not `npm --prefix`.
 - Return only the SDD in Markdown. No preamble, no closing remarks, and do not wrap the whole document in a code fence.
 - Be specific. Use exact names for tables, routes, fields.
 - Do not over-engineer. Prefer simple, mainstream choices.
@@ -184,7 +189,13 @@ def _clean_sdd(text: str) -> str:
     return text
 
 
-def validate_sdd(sdd: str) -> list[str]:
+NO_BACKEND_RE = re.compile(
+    r"\b(?:no|without(?:\s+(?:a|any))?)\s+back[- ]?end\b|\b(?:front[- ]?end|client[- ]side)[- ]only\b",
+    re.IGNORECASE,
+)
+
+
+def validate_sdd(sdd: str, no_backend: bool = False) -> list[str]:
     """Return a list of problems. An empty list means the SDD is acceptable."""
     problems: list[str] = []
 
@@ -200,6 +211,13 @@ def validate_sdd(sdd: str) -> list[str]:
         absent = [k for k in REQUIRED_COMMAND_KEYS if k not in keys]
         if absent:
             problems.append("Commands block is missing keys: " + ", ".join(absent))
+
+    if no_backend:
+        if block and re.search(r"^\s*backend_\w+\s*:(?!\s*[\"']?none\b)", block.group(1), re.MULTILINE):
+            problems.append("The user asked for no backend: set every backend_* command to none.")
+        tree = sdd.split("## 3. File & Folder Structure", 1)[-1].split("## 4. Data Model", 1)[0]
+        if re.search(r"\bbackend/|\.py\b", tree):
+            problems.append("The user asked for no backend: remove backend folders and Python files from Section 3.")
 
     if len(sdd) > MAX_SDD_CHARS:
         problems.append(f"SDD is {len(sdd)} characters; the limit is {MAX_SDD_CHARS}. Shorten it.")
@@ -244,6 +262,13 @@ async def run_architect_agent(project_slug: str) -> str:
         print(f"[Architect Agent] Compressed {original_len} → {len(prd)} chars")
 
     # 3. Generate the SDD, validating and retrying once with specific feedback
+    try:
+        description = read_project_file(project_slug, "description.txt")
+    except FileNotFoundError:       # projects created before the description was saved
+        description = ""
+    no_backend = bool(NO_BACKEND_RE.search(f"{description}\n{prd}"))
+    if description:
+        prd += f"\n\n---\nUSER'S ORIGINAL DESCRIPTION (binding):\n{description}"
     prd += design_block(project_slug)
     user_msg = prd
     sdd = ""
@@ -257,7 +282,7 @@ async def run_architect_agent(project_slug: str) -> str:
             max_tokens=ARCHITECT_MAX_TOKENS,
         ))
         sdd = _clean_sdd(res.text)
-        problems = validate_sdd(sdd)
+        problems = validate_sdd(sdd, no_backend)
         if res.truncated:
             problems.insert(0, "Output was cut off at the token limit. Write a shorter SDD.")
         if not problems:

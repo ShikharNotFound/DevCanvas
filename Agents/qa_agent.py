@@ -402,6 +402,9 @@ def detect_backend(code_dir: Path, commands: dict) -> tuple[Optional[Path], str]
         prog = argv[0].lower().removesuffix(".exe")
         if prog not in PY_PROGRAMS:
             return None, f"the backend is not a Python project ({argv[0]!r}); QA supports Python backends only"
+        # Root-level commands such as `pip install -r backend/requirements.txt` still import from backend/.
+        if not (cwd / "app").is_dir() and (cwd / "backend" / "app").is_dir():
+            cwd = cwd / "backend"
         return cwd, ""
     return None, "the SDD lists no backend commands, so there is no backend API to test"
 
