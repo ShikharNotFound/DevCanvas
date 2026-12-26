@@ -1,6 +1,0 @@
-{
-  "include": ["Agents"],
-  "extraPaths": ["Agents"],
-  "pythonVersion": "3.10",
-  "typeCheckingMode": "basic"
-}

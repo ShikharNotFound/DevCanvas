@@ -298,6 +298,9 @@ def apply_patch(project_dir, code_dir, data: dict, round_no: int, entry: RoundLo
             content, removed = sanitize_package_json(content)
             if removed:
                 log.warning("%s: removed npm lifecycle scripts: %s", rel, ", ".join(removed))
+        if is_test_path(rel) and (code_dir / rel).is_file():
+            entry.rejected[rel] = "editing existing tests is not allowed"
+            continue
         blocking = [i.message for i in static_checks(rel, content) if i.severity == "block"]
         if blocking:
             entry.rejected[rel] = "; ".join(blocking)

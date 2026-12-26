@@ -310,18 +310,23 @@ async def run_process(argv: list[str], cwd: Path, env: dict[str, str], timeout: 
     pump = asyncio.create_task(_pump(proc.stdout, buf))  # type: ignore[arg-type]
     timed_out = False
     try:
-        await asyncio.wait_for(proc.wait(), timeout)
-    except asyncio.TimeoutError:
-        timed_out = True
-        _kill_tree(proc)
         try:
-            await asyncio.wait_for(proc.wait(), 10)
+            await asyncio.wait_for(proc.wait(), timeout)
         except asyncio.TimeoutError:
-            pass
-    try:
-        await asyncio.wait_for(pump, 5)               # a grandchild holding the pipe open must not hang us
-    except asyncio.TimeoutError:
+            timed_out = True
+            _kill_tree(proc)
+            try:
+                await asyncio.wait_for(proc.wait(), 10)
+            except asyncio.TimeoutError:
+                pass
+        try:
+            await asyncio.wait_for(pump, 5)           # a grandchild holding the pipe open must not hang us
+        except asyncio.TimeoutError:
+            pump.cancel()
+    except asyncio.CancelledError:                    # Ctrl+C: don't leave the command running
+        _kill_tree(proc)
         pump.cancel()
+        raise
     text = ANSI_RE.sub("", buf.decode("utf-8", errors="replace")).replace("\r\n", "\n")
     return (None if timed_out else proc.returncode), text, timed_out
 

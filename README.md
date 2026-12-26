@@ -1,153 +1,170 @@
-﻿# DevCanvas
+# DevCanvas
 
-DevCanvas is an AI software engineering project with three parts: a Python CLI that turns a software idea into a generated codebase, a FastAPI API for account and project data, and a Next.js web interface.
+DevCanvas is a repository with two related but currently separate products:
 
-The CLI pipeline is implemented through QA for generated Python APIs and Vite frontends. The API provides registration, login, token refresh, current-user lookup, and user-scoped project CRUD. The web app has a landing page and login/register flow; the dashboard remains a placeholder, and the CLI pipeline is not connected to the API.
+1. A Python command-line workflow that uses LLMs to turn a software idea into a generated project, then checks and repairs it.
+2. A web application with a Next.js landing page and account screens, backed by a FastAPI authentication and project-data API.
 
-## Repository layout
+The web app does not start the CLI workflow. The dashboard is currently empty, and the API's project records are not connected to generated files in `Agents/output/`.
 
-```text
-Agents/       CLI agents, LLM provider layer, validation gate, fixer, QA, generated projects
-backend/      FastAPI API, SQLAlchemy models, Alembic migrations, PostgreSQL Compose file
-frontend/     Next.js app, auth route handlers, login/register UI, dashboard placeholder
-requirements.txt  Shared Python dependencies for the backend and CLI agents
-```
-
-Generated projects are stored under `Agents/output/<project-slug>/`. Pipeline artifacts can include `prd.md`, `sdd.md`, `plan.json`, `report.json`, `gate_report.json`, `qa_report.json`, locked tests in `qa_tests/`, and generated source in `code/`. Fixer recovery copies are kept in `_fix_backup/`.
-
-## CLI pipeline
+## Repository map
 
 ```text
-Project idea -> Product Manager -> Architect -> Developer -> Gate -> Fixer (if Gate fails) -> QA
+Agents/
+  graph_orchestrator.py   LangGraph entry point for the complete generation workflow
+  pm_agent.py             Project idea -> product requirements document (PRD)
+  designer_agent.py       Optional PRD -> visual design document
+  architect_agent.py      PRD/design -> system design document (SDD)
+  developer_agent.py      SDD -> planned and generated source files
+  gate.py                 Run generated-project install/build/test checks
+  fixer.py                Repair generated code against Gate failures
+  qa_agent.py             Create and run requirement-focused API/browser tests
+  qa_ui.py                Playwright browser setup and Vite app discovery
+  qa_loop.py              QA -> repair -> Gate -> QA cycle
+  llm.py                  Provider clients, retries, token usage
+  output_store.py         Slug validation, safe writes, project locks and output paths
+  output/<slug>/          Generated project artifacts (created at runtime)
+backend/
+  app/                    FastAPI routes, settings, schemas, models and auth helpers
+  alembic/                PostgreSQL schema migrations
+  docker-compose.yml      Local PostgreSQL service (host port 5433)
+frontend/
+  app/                    Next.js App Router pages and auth route handlers
+  components/             Landing page visuals and navigation
+  lib/session.ts          Backend forwarding and HTTP-only auth cookie helpers
+requirements.txt          Python dependencies shared by the API and CLI
 ```
 
-The Product Manager creates a product requirements document (PRD), and the Architect creates a system design document (SDD). The Developer generates the application. The Gate runs the SDD's checks and writes `gate_report.json`. If those checks fail, the Fixer attempts repairs. QA checks functional requirements in two layers, the Python backend's public HTTP API and the Vite frontend in headless Chromium (Playwright), and writes `qa_report.json`. A requirement passes only if every layer that tests it passes. UI tests are locked in `qa_ui_tests/`. UI testing needs the frontend and backend ports from the SDD (usually 5173 and 8000) to be free, so stop the DevCanvas API first. Set `DEVCANVAS_QA_UI=0` to turn it off. QA tests are locked by a manifest and can be regenerated with `--regen`.
+## CLI project generation
 
-**Generated code execution:** the Gate and QA run generated code and install generated project dependencies using the current user's permissions. They are not a security sandbox. Run projects from sources you trust, or use a disposable container or VM without host credentials or sensitive files.
+The complete workflow asks for a project name and description, then runs these stages:
 
-## Technology
+```text
+Idea -> PM -> Designer (optional) -> Architect -> Developer -> Gate
+                                                        Gate failure -> Fixer -> Gate
+                                             Gate passes -> QA -> QA repair loop (if needed)
+```
 
-| Area | Stack |
-| --- | --- |
-| CLI agents | Python, LangGraph, Pydantic, FileLock |
-| LLM providers | Groq, Gemini, OpenAI, Anthropic, Ollama, NVIDIA, FreeLLMAPI, or offline Echo mode |
-| API | FastAPI, SQLAlchemy async, PostgreSQL, Alembic, PyJWT, bcrypt |
-| Web app | Next.js, React, TypeScript, Tailwind CSS |
+The PM writes `prd.md`; the Designer may write `design.md`; the Architect writes `sdd.md`; and the Developer writes the generated app under `code/`. The Gate reads commands from SDD section `10.7`, executes supported install/check commands, and records `gate_report.json`. If needed, the Fixer patches generated files and records `fix_log.json`. QA checks functional requirements against a generated Python API over HTTP and, when detected, a Vite frontend in Playwright. QA tests are stored outside `code/` and protected by hash manifests. The QA loop can make further Fixer passes.
 
-The root `requirements.txt` installs dependencies for DevCanvas itself. Generated applications manage dependencies in their own `code/requirements.txt` or `code/package.json` files.
+The final pipeline label is `verified` when the Gate and QA pass, `built` when the Gate passes but QA cannot prove all requirements, and `failed` when the Gate or QA fails. Generated projects may also contain `plan.json`, `report.json`, `qa_report.json`, JUnit reports, QA manifests, and `_fix_backup/` recovery copies.
 
-## Prerequisites
+### Install and run
 
-- Python 3.10 or newer
-- Node.js 20 or newer and npm
-- Docker Desktop or Docker Engine for local PostgreSQL
-- An API key for a cloud LLM provider, or a local Ollama server. Echo mode works without a provider key.
-
-## Local setup
-
-### 1. Install Python dependencies
-
-From the repository root:
+Use Python 3.10 or newer. From the repository root:
 
 ```bash
 python -m venv .venv
+# Windows PowerShell:
+.venv\Scripts\Activate.ps1
+# macOS/Linux instead:
+# source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-Activate it with `.venv\Scripts\Activate.ps1` in Windows PowerShell or `source .venv/bin/activate` on macOS/Linux, then install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-### 2. Start PostgreSQL
-
-From `backend/`:
-
-```bash
-docker compose up -d
-```
-
-Compose publishes PostgreSQL on port `5433`. Its `devcanvas` credentials are for local development only; replace them before using a database outside your machine.
-
-Create `backend/.env` (this file is ignored by Git):
-
-```env
-DATABASE_URL=postgresql+psycopg://devcanvas:devpass123@localhost:5433/devcanvas
-SECRET_KEY=put-a-generated-secret-here
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=30
-REFRESH_TOKEN_EXPIRE_DAYS=7
-```
-
-Generate a signing key and paste its output as `SECRET_KEY`:
-
-```bash
-python -c "import secrets; print(secrets.token_urlsafe(48))"
-```
-
-Keep `SECRET_KEY` private and use a freshly generated value outside local development. Never commit a real `.env` file or signing key. HS256 is the default JWT algorithm.
-
-### 3. Run the backend
-
-From `backend/`, migrate the database and start FastAPI:
-
-```bash
-alembic upgrade head
-uvicorn app.main:app --reload
-```
-
-The API is at `http://localhost:8000`; its OpenAPI page is at `http://localhost:8000/docs`.
-
-### 4. Run the frontend
-
-Create `frontend/.env.local` (also ignored by Git):
-
-```env
-API_URL=http://localhost:8000
-```
-
-Then run:
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Open `http://localhost:3000`. The Next.js auth routes forward credentials to FastAPI and store returned tokens in HTTP-only cookies. For a deployment, set `API_URL` to the private or protected API origin and serve the site over HTTPS.
-
-## Configure and run CLI agents
-
-The CLI agents load settings from environment variables and `.env` files in the repository root or `Agents/`. A basic cloud-provider setup is:
+Configure the LLM provider in a `.env` file in the repository root or `Agents/`. For example:
 
 ```env
 LLM_PROVIDER=groq
 GROQ_API_KEY=your-private-key
 ```
 
-Supported provider values are `groq`, `gemini`, `openai`, `anthropic`, `ollama`, `nvidia`, `freellmapi`, and `echo`. Cloud key names are `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `NVIDIA_API_KEY`, and `FREELLMAPI_API_KEY`. Ollama defaults to `http://localhost:11434/v1`; FreeLLMAPI defaults to `http://localhost:3001/v1` and accepts `FREELLMAPI_BASE_URL`.
-
-Per-agent provider/model overrides use `<ROLE>_PROVIDER` and `<ROLE>_MODEL`. Roles include `PM`, `ARCHITECT`, `DEVELOPER`, `FIXER`, and `QA`. Other settings include `LLM_MODEL`, `LLM_TIMEOUT`, `LLM_MAX_TOKENS`, `LLM_SDK_RETRIES`, `DEVCANVAS_OUTPUT_DIR`, `DEVCANVAS_CONCURRENCY`, `DEVCANVAS_TOKEN_BUDGET`, `DEVCANVAS_MAX_SDD_CHARS`, and `DEVCANVAS_VERIFY_DEPS`. QA-specific limits are documented in the header of `Agents/qa_agent.py`.
-
-From `Agents/`, start the complete pipeline with:
+Then launch the full workflow:
 
 ```bash
+cd Agents
 python graph_orchestrator.py
 ```
 
-Run an individual stage with `python pm_agent.py`, `python architect_agent.py`, `python developer_agent.py`, `python gate.py`, `python fixer.py`, or `python qa_agent.py`. To regenerate a project's locked QA tests, run:
+The default output location is `Agents/output/<project-slug>/`. Set `DEVCANVAS_OUTPUT_DIR` to use another directory. Echo mode (`LLM_PROVIDER=echo`) avoids a provider key for limited offline smoke checks; it does not generate a useful application.
+
+### LLM providers and settings
+
+Supported `LLM_PROVIDER` values are `groq`, `openai`, `anthropic`, `gemini`, `ollama`, `nvidia`, `freellmapi`, and `echo`. API key variables are `GROQ_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `NVIDIA_API_KEY`, and `FREELLMAPI_API_KEY`. Ollama defaults to `http://localhost:11434/v1`; FreeLLMAPI defaults to `http://localhost:3001/v1` and can be changed with `FREELLMAPI_BASE_URL`.
+
+Set `LLM_MODEL` to override a provider's default model. Per-stage overrides use `<ROLE>_PROVIDER` and `<ROLE>_MODEL`, where roles are `PM`, `DESIGNER`, `ARCHITECT`, `DEVELOPER`, `FIXER`, and `QA`. General request settings include `LLM_TIMEOUT`, `LLM_MAX_TOKENS`, `LLM_SDK_RETRIES`, and `DEVCANVAS_LLM_ATTEMPTS`.
+
+Other workflow settings include `DEVCANVAS_DESIGNER=0` to skip visual design; `DEVCANVAS_CONCURRENCY`, `DEVCANVAS_TOKEN_BUDGET`, `DEVCANVAS_MAX_SDD_CHARS`, and `DEVCANVAS_VERIFY_DEPS` for Developer behavior; `DEVCANVAS_GATE_INSTALL_TIMEOUT` and `DEVCANVAS_GATE_STEP_TIMEOUT` for Gate timeouts; `DEVCANVAS_FIX_ROUNDS`, `DEVCANVAS_FIX_TOKEN_BUDGET`, `DEVCANVAS_FIX_CONTEXT_CHARS`, and `DEVCANVAS_FIX_MAX_TOKENS` for repair; and `DEVCANVAS_QA_UI=0` to disable browser QA. QA also reads `DEVCANVAS_QA_TOKEN_BUDGET`, `DEVCANVAS_QA_MAX_TOKENS`, `DEVCANVAS_QA_REWRITES`, `DEVCANVAS_QA_LLM_TIMEOUT`, `DEVCANVAS_QA_RUN_TIMEOUT`, `DEVCANVAS_QA_PLAYWRIGHT`, and `DEVCANVAS_QA_FIX_ROUNDS`. Defaults and additional per-agent token settings are defined beside their use in `Agents/`.
+
+Individual stages can be run from `Agents/` with `python pm_agent.py`, `python designer_agent.py`, `python architect_agent.py`, `python developer_agent.py`, `python gate.py`, `python fixer.py`, `python qa_agent.py`, or `python qa_loop.py`. Most standalone scripts offer a project picker; `qa_agent.py` accepts `<project-slug> --regen` to regenerate locked tests after a PRD change. `test_llm.py` and `test_plan.py` are manual diagnostic scripts, not a provider-independent automated test suite.
+
+### Generated-code execution
+
+The Gate uses a temporary virtual environment for generated Python dependencies and runs a restricted set of commands without a shell. It also removes common secret variables from child processes. These controls do not sandbox generated source or package code: they still run with the current user's permissions. Only generate and run projects you trust, or use a disposable container/VM without host secrets or sensitive files. Browser QA starts generated backend/frontend processes and requires their configured ports to be available.
+
+## Web application and API
+
+The frontend uses Next.js App Router, React, TypeScript, Tailwind CSS 4 and custom CSS/canvas/WebGL visuals. `/` renders the landing page, `/login` contains login and signup tabs, and `/dashboard` is an empty placeholder behind a cookie-presence proxy. Signup is a tab on `/login`; the navigation's `/signup`, `/journey`, `/features`, and `/about` links do not currently have implemented pages.
+
+Next.js route handlers at `/api/login` and `/api/register` forward JSON credentials to FastAPI and place returned access/refresh tokens in HTTP-only cookies. `/api/refresh` refreshes cookies and returns the user to a same-site path; `/api/logout` clears the cookies. The dashboard proxy checks whether an access cookie exists and attempts refresh when only a refresh cookie exists. The UI does not currently call `/auth/me` to validate an access token.
+
+FastAPI routes are mounted under `/auth` and `/projects`:
+
+| Method | Path | Purpose | Authentication |
+| --- | --- | --- | --- |
+| `POST` | `/auth/register` | Create an account and return access/refresh JWTs | No |
+| `POST` | `/auth/login` | Verify credentials and return JWTs | No |
+| `POST` | `/auth/refresh` | Exchange a refresh token for a new token pair | No |
+| `GET` | `/auth/me` | Return the current active user | Access bearer token |
+| `POST` | `/projects` | Create a draft project record | Access bearer token |
+| `GET` | `/projects` | List the current user's records, newest first | Access bearer token |
+| `GET` | `/projects/{project_id}` | Read an owned project record | Access bearer token |
+| `DELETE` | `/projects/{project_id}` | Delete an owned project record | Access bearer token |
+
+Project records have `draft`, `generating`, `completed`, or `failed` status values. At present, the API only implements create/list/read/delete; it does not update status or invoke project generation. API docs are served at `/docs` when FastAPI is running.
+
+## Local web setup
+
+### 1. Configure and start PostgreSQL
+
+Docker Compose in `backend/` runs PostgreSQL 17 on host port `5433` with a persistent `pgdata` volume:
 
 ```bash
-python qa_agent.py <project-slug> --regen
+cd backend
+docker compose up -d
 ```
+
+Create `backend/.env` (ignored by Git):
+
+```env
+DATABASE_URL=postgresql+psycopg://devcanvas:devpass123@localhost:5433/devcanvas
+SECRET_KEY=replace-with-a-long-random-secret
+ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=30
+REFRESH_TOKEN_EXPIRE_DAYS=7
+```
+
+Generate a secret for local use with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Replace the Compose development database password and use a private, newly generated signing key for any shared environment.
+
+### 2. Migrate and run FastAPI
+
+From `backend/` with the root Python environment activated:
+
+```bash
+alembic upgrade head
+uvicorn app.main:app --reload
+```
+
+The API listens at `http://localhost:8000`. The database URL must use the async SQLAlchemy driver form shown above.
+
+### 3. Run Next.js
+
+Create `frontend/.env.local`:
+
+```env
+API_URL=http://localhost:8000
+```
+
+Then from `frontend/`:
+
+```bash
+npm ci
+npm run dev
+```
+
+Open `http://localhost:3000`. The browser talks to the Next.js auth handlers; those handlers make server-side requests to `API_URL`. Use a private/protected API origin and HTTPS in production. The current FastAPI CORS configuration allows `https://localhost:3000`; browser auth forwarding is server-to-server and does not depend on CORS.
 
 ## Checks
-
-Run the Python test suite from the repository root:
-
-```bash
-pytest
-```
 
 Run the frontend linter from `frontend/`:
 
@@ -155,20 +172,17 @@ Run the frontend linter from `frontend/`:
 npm run lint
 ```
 
-The standalone `python test_llm.py` and `python test_plan.py` scripts make LLM calls and need a configured provider, except in Echo mode.
+The repository does not currently include a general pytest test suite for DevCanvas itself. Generated-project Gate and QA tests are created under individual `Agents/output/<slug>/` directories when the CLI workflow runs. `Agents/test_llm.py` and `Agents/test_plan.py` are manual scripts; the former makes provider calls unless Echo mode is selected.
 
-## Development status
+## Stack
 
-- **Agents:** PM, Architect, Developer, Gate, Fixer, and QA are implemented for CLI use. QA v2 covers Python backends over HTTP and Vite frontends in a browser.
-- **Backend:** authentication and user-scoped project CRUD are implemented; Alembic manages the PostgreSQL schema.
-- **Frontend:** landing and login/register flows are implemented; dashboard and project-generation screens remain to be built.
-- **Integration:** project generation is not yet triggered from the web app or API. Human review checkpoints are not part of the LangGraph flow.
-
-## Before pushing
-
-- Keep `.env` files, signing keys, provider keys, database dumps, and private tokens out of the commit.
-- Review `git status` and `git diff` so generated reports or project files are intentional.
-- Use a fresh 48-byte signing key for any shared or deployed environment; the Compose database credentials are local-development-only.
+| Area | Main technologies |
+| --- | --- |
+| CLI workflow | Python, LangGraph, Pydantic, FileLock |
+| Model providers | OpenAI-compatible clients, Anthropic client, Ollama, Echo |
+| API | FastAPI, SQLAlchemy async, PostgreSQL, Alembic, PyJWT, bcrypt |
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4 |
+| Browser QA for generated apps | Playwright and Chromium |
 
 ## License
 
