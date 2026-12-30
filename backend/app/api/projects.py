@@ -1,6 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, update
+import asyncio, os
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
+from app import runner
+from app.config import settings
 from uuid import UUID
 from app.db import get_db
 from app.models.project import Project, ProjectStatus
@@ -58,6 +63,46 @@ async def delete_project(
     project = await db.get(Project, project_id)
     if not project or project.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="Project not found")
+    if project.status == ProjectStatus.generating:
+        raise HTTPException(status_code=409, detail="Wait for generation to finish before deleting")
     await db.delete(project)
     await db.commit()
+    await asyncio.to_thread(runner.remove, project_id)
     return None
+
+@router.post("/{project_id}/generate", response_model=ProjectOut, status_code=202)
+async def generate_project(project_id: UUID, db: AsyncSession = Depends(get_db),
+                           current_user: User = Depends(get_current_active_user)):
+    project = await get_project(project_id, db, current_user)
+    if not settings.GENERATION_ENABLED:
+        raise HTTPException(status_code=403, detail="Generation is off. Set GENERATION_ENABLED=true in backend/.env")
+    # Conditional update so two clicks cannot start two runs
+    result = await db.execute(update(Project)
+        .where(Project.id == project_id, Project.status != ProjectStatus.generating)
+        .values(status=ProjectStatus.generating))
+    if result.rowcount == 0:
+        raise HTTPException(status_code=409, detail="Already generating")
+    await db.commit()
+    await db.refresh(project)
+    runner.start(project.id, project.description)
+    return project
+
+
+@router.get("/{project_id}/log")
+async def project_log(project_id: UUID, db: AsyncSession = Depends(get_db),
+                      current_user: User = Depends(get_current_active_user)):
+    await get_project(project_id, db, current_user)
+    return {"log": runner.read_log(project_id)}
+
+
+@router.get("/{project_id}/download")
+async def download_project(project_id: UUID, db: AsyncSession = Depends(get_db),
+                           current_user: User = Depends(get_current_active_user)):
+    project = await get_project(project_id, db, current_user)
+    if project.status == ProjectStatus.generating:
+        raise HTTPException(status_code=409, detail="Still generating")
+    path = await asyncio.to_thread(runner.make_zip, project_id)
+    if not path:
+        raise HTTPException(status_code=404, detail="No code has been generated yet")
+    return FileResponse(path, filename="project.zip", media_type="application/zip",
+                        background=BackgroundTask(os.remove, path))

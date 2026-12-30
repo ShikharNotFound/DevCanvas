@@ -1,8 +1,19 @@
 'use client';
 import './HeroSection.css';
 import SpecularButton from './SpecularButton'
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 export default function HeroSection() {
+  const router = useRouter();
+  const [idea, setIdea] = useState('');
+
+  // Kept in sessionStorage so the idea survives the trip through the login page
+  function build() {
+    try { if (idea.trim()) sessionStorage.setItem('devcanvas-idea', idea.trim()); } catch {}
+    router.push('/dashboard');
+  }
+
   return (
     <section className="hs-hero" aria-labelledby="hero-title">
       <main className="hs-content">
@@ -17,6 +28,10 @@ export default function HeroSection() {
           <input
             className="hs-input"
             type="text"
+            value={idea}
+            maxLength={8000}
+            onChange={(e) => setIdea(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') build(); }}
             placeholder="A task manager with auth and dark mode..."
             aria-label="Describe your product"
           />
@@ -38,7 +53,7 @@ export default function HeroSection() {
   glow={2}
   followMouse
   proximity={250}
-  onClick={() => console.log('clicked')}
+  onClick={build}
 >
   Build
 </SpecularButton>
@@ -46,10 +61,10 @@ export default function HeroSection() {
 
         <div className="hs-chips" role="group" aria-label="Team roles">
           <button className="hs-chip" type="button" aria-pressed="false"><i />PM</button>
+          <button className="hs-chip" type="button" aria-pressed="false"><i />Designer</button>
           <button className="hs-chip" type="button" aria-pressed="false"><i />Architect</button>
           <button className="hs-chip" type="button" aria-pressed="false"><i />Developer</button>
           <button className="hs-chip" type="button" aria-pressed="false"><i />QA</button>
-          <button className="hs-chip" type="button" aria-pressed="false"><i />DevOps</button>
         </div>
       </main>
 

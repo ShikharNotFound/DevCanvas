@@ -34,7 +34,7 @@ export default function Navbar() {
         <PillNav
           {...common}
           logo="/globe.svg"
-          logoAlt="Company"
+          logoAlt="DevCanvas"
           items={[]}
           collapse="never"
         />

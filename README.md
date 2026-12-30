@@ -1,11 +1,6 @@
 # DevCanvas
 
-DevCanvas is a repository with two related but currently separate products:
-
-1. A Python command-line workflow that uses LLMs to turn a software idea into a generated project, then checks and repairs it.
-2. A web application with a Next.js landing page and account screens, backed by a FastAPI authentication and project-data API.
-
-The web app does not start the CLI workflow. The dashboard is currently empty, and the API's project records are not connected to generated files in `Agents/output/`.
+DevCanvas turns a software idea into a generated project using a team of LLM agents. Use it from the web app (describe, generate, follow the log, download a zip) or from the Python command line.
 
 ## Repository map
 
@@ -96,9 +91,9 @@ The Gate uses a temporary virtual environment for generated Python dependencies 
 
 ## Web application and API
 
-The frontend uses Next.js App Router, React, TypeScript, Tailwind CSS 4 and custom CSS/canvas/WebGL visuals. `/` renders the landing page, `/login` contains login and signup tabs, and `/dashboard` is an empty placeholder behind a cookie-presence proxy. Signup is a tab on `/login`; the navigation's `/signup`, `/journey`, `/features`, and `/about` links do not currently have implemented pages.
+The frontend uses Next.js App Router, React, TypeScript, Tailwind CSS 4 and custom CSS/canvas/WebGL visuals. `/` renders the landing page, `/login` contains login and signup tabs, and `/signup` opens the signup tab, `/journey`, `/features`, `/about` and `/forgot-password` are static pages, and `/dashboard` (behind a cookie-presence proxy) lists your projects in a sidebar where you can create, generate, follow, download and delete them.
 
-Next.js route handlers at `/api/login` and `/api/register` forward JSON credentials to FastAPI and place returned access/refresh tokens in HTTP-only cookies. `/api/refresh` refreshes cookies and returns the user to a same-site path; `/api/logout` clears the cookies. The dashboard proxy checks whether an access cookie exists and attempts refresh when only a refresh cookie exists. The UI does not currently call `/auth/me` to validate an access token.
+Next.js route handlers at `/api/login` and `/api/register` forward JSON credentials to FastAPI and place returned access/refresh tokens in HTTP-only cookies. `/api/refresh` refreshes cookies and returns the user to a same-site path; `/api/logout` clears the cookies. The dashboard proxy checks whether an access cookie exists and attempts refresh when only a refresh cookie exists. `/api/projects` forwards dashboard requests to FastAPI, which validates the token, and refreshes it once on a 401.
 
 FastAPI routes are mounted under `/auth` and `/projects`:
 
@@ -111,9 +106,21 @@ FastAPI routes are mounted under `/auth` and `/projects`:
 | `POST` | `/projects` | Create a draft project record | Access bearer token |
 | `GET` | `/projects` | List the current user's records, newest first | Access bearer token |
 | `GET` | `/projects/{project_id}` | Read an owned project record | Access bearer token |
-| `DELETE` | `/projects/{project_id}` | Delete an owned project record | Access bearer token |
+| `DELETE` | `/projects/{project_id}` | Delete a project and its generated files (not while generating) | Access bearer token |
+| `POST` | `/projects/{project_id}/generate` | Queue a pipeline run (202; 409 if already running) | Access bearer token |
+| `GET` | `/projects/{project_id}/log` | Last 8000 bytes of the run log | Access bearer token |
+| `GET` | `/projects/{project_id}/download` | Generated code as a zip | Access bearer token |
 
-Project records have `draft`, `generating`, `completed`, or `failed` status values. At present, the API only implements create/list/read/delete; it does not update status or invoke project generation. API docs are served at `/docs` when FastAPI is running.
+Project records have `draft`, `generating`, `completed`, or `failed` status values. A run moves a project to `generating`, then to `completed` (Gate passed: `built` or `verified`) or `failed`. API docs are served at `/docs` when FastAPI is running.
+
+## Web generation
+
+Set `GENERATION_ENABLED=true` in `backend/.env` and configure an LLM provider (see above). `GENERATION_TIMEOUT` defaults to 3600 seconds.
+
+- **Security:** generated code is executed on the API machine with your user's permissions, and provider keys are available to the pipeline. Enable this only when you trust everyone who can register.
+- Run one API process. Runs are queued one at a time; restarting the API marks unfinished runs `failed`, and **Run again** resumes from saved stages.
+- On Windows, run `uvicorn app.main:app --reload`, but avoid editing backend files during a run. Without `--reload`, the async PostgreSQL driver may reject the default Windows event loop.
+- Web projects are stored in `Agents/output/p-<project id>/`, with the log in `pipeline.log`.
 
 ## Local web setup
 
@@ -164,7 +171,7 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000`. The browser talks to the Next.js auth handlers; those handlers make server-side requests to `API_URL`. Use a private/protected API origin and HTTPS in production. The current FastAPI CORS configuration allows `https://localhost:3000`; browser auth forwarding is server-to-server and does not depend on CORS.
+Open `http://localhost:3000`. The browser talks to the Next.js auth handlers; those handlers make server-side requests to `API_URL`. Use a private/protected API origin and HTTPS in production. FastAPI CORS allows `http://localhost:3000` by default (`CORS_ORIGINS`); browser auth forwarding is server-to-server and does not depend on CORS.
 
 ## Checks
 
@@ -174,7 +181,7 @@ Run the frontend linter from `frontend/`:
 npm run lint
 ```
 
-The repository does not currently include a general pytest test suite for DevCanvas itself. Generated-project Gate and QA tests are created under individual `Agents/output/<slug>/` directories when the CLI workflow runs. `Agents/test_llm.py` and `Agents/test_plan.py` are manual scripts; the former makes provider calls unless Echo mode is selected.
+Run the agent tests with `cd Agents && python -m pytest -q tests`. There are no automated tests for the web app yet. Generated-project Gate and QA tests are created under individual `Agents/output/<slug>/` directories when the CLI workflow runs. `Agents/test_llm.py` and `Agents/test_plan.py` are manual scripts; the former makes provider calls unless Echo mode is selected.
 
 ## Stack
 

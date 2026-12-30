@@ -162,8 +162,8 @@ export function AuthCard(props: AuthCardProps) {
 
       <div className="lg-or">or</div>
 
-      <button type="button" className="lg-google">
-        <Icon name="google" />Continue with Google
+      <button type="button" className="lg-google" disabled title="Not available yet">
+        <Icon name="google" />Google sign-in coming soon
       </button>
 
       <p className="lg-foot">

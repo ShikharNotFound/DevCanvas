@@ -1,0 +1,26 @@
+.db { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 100vh; background: #07060c; color: #ececf4; }
+.db button, .db-actions a { border: 1px solid #2b2740; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+.db button:disabled { opacity: .5; cursor: default; }
+.db :focus-visible { outline: 2px solid #9b6bff; outline-offset: 2px; }
+.db-side { display: flex; flex-direction: column; gap: 14px; padding: 20px; border-right: 1px solid #2b2740; max-height: 100vh; position: sticky; top: 0; }
+.db-brand { font-weight: 700; font-size: 1.2rem; }
+.db-side nav { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.db-side nav button { display: flex; justify-content: space-between; gap: 8px; text-align: left; border-color: transparent; }
+.db-side nav button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-side nav button[aria-current="true"] { background: #171427; border-color: #7d39ff; }
+.db-main { padding: 40px clamp(20px, 5vw, 72px); max-width: 900px; width: 100%; }
+.db-main h1 { font-size: 1.8rem; font-weight: 650; margin-bottom: 16px; overflow-wrap: anywhere; }
+.db-main label { display: block; margin-bottom: 16px; }
+.db-main :is(input, textarea) { display: block; width: 100%; margin-top: 6px; padding: 10px; background: #100e1b; border: 1px solid #2b2740; border-radius: 8px; }
+.db button.db-primary, .db-new { background: #7d39ff; border-color: #7d39ff; }
+.db-desc { white-space: pre-wrap; overflow-wrap: anywhere; color: #b7b4c9; margin-bottom: 12px; }
+.db-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+.db pre { background: #000; padding: 16px; border-radius: 8px; max-height: 420px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
+.db-error { color: #ff8aa1; margin-bottom: 16px; }
+.db [data-status="completed"] { color: #6ee7b7; }
+.db [data-status="failed"] { color: #ff8aa1; }
+.db [data-status="generating"] { color: #fbbf24; }
+@media (max-width: 700px) {
+  .db { grid-template-columns: 1fr; align-content: start; }
+  .db-side { position: static; max-height: 45vh; border-right: 0; border-bottom: 1px solid #2b2740; }
+}
