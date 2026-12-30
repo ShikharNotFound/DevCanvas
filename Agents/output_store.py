@@ -17,7 +17,10 @@ import unicodedata
 from pathlib import Path
 from typing import Optional
 
+from dotenv import load_dotenv
 from filelock import FileLock
+
+load_dotenv()   # before OUTPUT_DIR is read, so DEVCANVAS_OUTPUT_DIR in .env is honoured
 
 # Default keeps your existing location (next to this file). Override with DEVCANVAS_OUTPUT_DIR.
 OUTPUT_DIR: Path = Path(os.getenv("DEVCANVAS_OUTPUT_DIR") or (Path(__file__).parent / "output")).resolve()

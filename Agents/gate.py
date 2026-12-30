@@ -19,6 +19,7 @@ Design notes
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -219,6 +220,18 @@ def resolve_commands(commands: dict[str, Optional[str]], code_dir: Path) -> dict
     return fixed
 
 
+def _requirements_hash(code_dir: Path) -> str:
+    """Changes when the project's Python dependency files change."""
+    h = hashlib.sha256(GATE_PYTHON.encode())
+    for p in sorted(code_dir.rglob("*")):
+        rel = p.relative_to(code_dir)
+        if {"node_modules", ".venv", "venv"} & set(rel.parts) or not p.is_file():
+            continue
+        if p.name == "pyproject.toml" or (p.name.startswith("requirements") and p.suffix == ".txt"):
+            h.update(rel.as_posix().encode() + p.read_bytes())
+    return h.hexdigest()
+
+
 # ── Environment ──────────────────────────────────────────────────────────────
 def _venv_bin(venv: Path) -> Path:
     return venv / ("Scripts" if os.name == "nt" else "bin")
@@ -394,6 +407,16 @@ def find_suspect_files(output: str, code_dir: Path, cwd: Path, limit: int = 8) -
 
 
 # ── The runner ───────────────────────────────────────────────────────────────
+async def _ensure_pytest(cwd: Path, env: dict[str, str]) -> None:
+    """The test runner is the gate's job; a requirements.txt that forgets it is not a code bug."""
+    py = resolve_program("python", env)
+    if not py:
+        return
+    code, _out, _t = await run_process([py, "-c", "import pytest"], cwd, env, 60)
+    if code != 0:
+        await run_process([py, "-m", "pip", "install", "-q", "pytest"], cwd, env, INSTALL_TIMEOUT_S)
+
+
 async def _run_stack(stack: str, keys: list[str], commands: dict, code_dir: Path, bindir: Path) -> list[StepResult]:
     results: list[StepResult] = []
     blocked_by: Optional[str] = None
@@ -411,6 +434,14 @@ async def _run_stack(stack: str, keys: list[str], commands: dict, code_dir: Path
         try:
             cwd, overrides, argv = parse_command(cmd, code_dir)
             env = build_env(bindir, overrides)
+            base = argv[0].lower().removesuffix(".exe")
+            # Never fall through to a globally installed pytest / pip: it would test the wrong environment.
+            if base == "pytest":
+                argv = ["python", "-m", "pytest", *argv[1:]]
+            elif base in ("pip", "pip3"):
+                argv = ["python", "-m", "pip", *argv[1:]]
+            if "pytest" in argv[1:3]:
+                await _ensure_pytest(cwd, env)
             exe = resolve_program(argv[0], env)
             if exe is None:
                 raise GateError(f"program not found on PATH: {argv[0]}")
@@ -455,7 +486,13 @@ async def run_gate(project_slug: str, stacks: Optional[list[str]] = None) -> Gat
             commands["frontend_typecheck"] = DEFAULT_TYPECHECK
         commands = resolve_commands(commands, code_dir)
         report.commands = commands
-        bindir = await ensure_venv(project_dir / ".gate_venv")
+        # A reused venv would still hold packages that were removed from (or never listed in) requirements.
+        venv = project_dir / ".gate_venv"
+        stamp, wanted_hash = venv / ".req_hash", _requirements_hash(code_dir)
+        if venv.exists() and (not stamp.is_file() or stamp.read_text(encoding="utf-8") != wanted_hash):
+            shutil.rmtree(venv, ignore_errors=True)
+        bindir = await ensure_venv(venv)
+        stamp.write_text(wanted_hash, encoding="utf-8")
         wanted = [s for s in STACKS if stacks is None or s in stacks]
         per_stack = await asyncio.gather(*(_run_stack(s, STACKS[s], commands, code_dir, bindir) for s in wanted))
         report.steps = [step for group in per_stack for step in group]

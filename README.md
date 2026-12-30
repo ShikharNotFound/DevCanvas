@@ -74,6 +74,8 @@ Then launch the full workflow:
 ```bash
 cd Agents
 python graph_orchestrator.py
+python graph_orchestrator.py --file idea.txt      # multi-line description from a file
+python graph_orchestrator.py --resume my-app      # continue a stopped project
 ```
 
 The default output location is `Agents/output/<project-slug>/`. Set `DEVCANVAS_OUTPUT_DIR` to use another directory. Echo mode (`LLM_PROVIDER=echo`) avoids a provider key for limited offline smoke checks; it does not generate a useful application.
@@ -84,7 +86,7 @@ Supported `LLM_PROVIDER` values are `groq`, `openai`, `anthropic`, `gemini`, `ol
 
 Set `LLM_MODEL` to override a provider's default model. Per-stage overrides use `<ROLE>_PROVIDER` and `<ROLE>_MODEL`, where roles are `PM`, `DESIGNER`, `ARCHITECT`, `DEVELOPER`, `FIXER`, and `QA`. General request settings include `LLM_TIMEOUT`, `LLM_MAX_TOKENS`, `LLM_SDK_RETRIES`, and `DEVCANVAS_LLM_ATTEMPTS`.
 
-Other workflow settings include `DEVCANVAS_DESIGNER=0` to skip visual design; `DEVCANVAS_CONCURRENCY`, `DEVCANVAS_TOKEN_BUDGET`, `DEVCANVAS_MAX_SDD_CHARS`, and `DEVCANVAS_VERIFY_DEPS` for Developer behavior; `DEVCANVAS_GATE_INSTALL_TIMEOUT` and `DEVCANVAS_GATE_STEP_TIMEOUT` for Gate timeouts; `DEVCANVAS_FIX_ROUNDS`, `DEVCANVAS_FIX_TOKEN_BUDGET`, `DEVCANVAS_FIX_CONTEXT_CHARS`, and `DEVCANVAS_FIX_MAX_TOKENS` for repair; and `DEVCANVAS_QA_UI=0` to disable browser QA. QA also reads `DEVCANVAS_QA_TOKEN_BUDGET`, `DEVCANVAS_QA_MAX_TOKENS`, `DEVCANVAS_QA_REWRITES`, `DEVCANVAS_QA_LLM_TIMEOUT`, `DEVCANVAS_QA_RUN_TIMEOUT`, `DEVCANVAS_QA_PLAYWRIGHT`, and `DEVCANVAS_QA_FIX_ROUNDS`. Defaults and additional per-agent token settings are defined beside their use in `Agents/`.
+Other workflow settings include `DEVCANVAS_DESIGNER=0` to skip visual design; `DEVCANVAS_CONCURRENCY`, `DEVCANVAS_TOKEN_BUDGET`, `DEVCANVAS_MAX_SDD_CHARS`, and `DEVCANVAS_VERIFY_DEPS` for Developer behavior; `DEVCANVAS_GATE_INSTALL_TIMEOUT` and `DEVCANVAS_GATE_STEP_TIMEOUT` for Gate timeouts; `DEVCANVAS_FIX_ROUNDS`, `DEVCANVAS_FIX_TOKEN_BUDGET`, `DEVCANVAS_FIX_CONTEXT_CHARS`, and `DEVCANVAS_FIX_MAX_TOKENS` for repair; `DEVCANVAS_DEV_PASSES`, `DEVCANVAS_FILE_MAX_TOKENS`, `DEVCANVAS_MAX_OUTPUT_CAP` and `LLM_REASONING_EFFORT` for long replies; and `DEVCANVAS_QA_UI=0` to disable browser QA. QA also reads `DEVCANVAS_QA_TOKEN_BUDGET`, `DEVCANVAS_QA_MAX_TOKENS`, `DEVCANVAS_QA_REWRITES`, `DEVCANVAS_QA_LLM_TIMEOUT`, `DEVCANVAS_QA_RUN_TIMEOUT`, `DEVCANVAS_QA_PLAYWRIGHT`, and `DEVCANVAS_QA_FIX_ROUNDS`. Defaults and additional per-agent token settings are defined beside their use in `Agents/`.
 
 Individual stages can be run from `Agents/` with `python pm_agent.py`, `python designer_agent.py`, `python architect_agent.py`, `python developer_agent.py`, `python gate.py`, `python fixer.py`, `python qa_agent.py`, or `python qa_loop.py`. Most standalone scripts offer a project picker; `qa_agent.py` accepts `<project-slug> --regen` to regenerate locked tests after a PRD change. `test_llm.py` and `test_plan.py` are manual diagnostic scripts, not a provider-independent automated test suite.
 

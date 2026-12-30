@@ -1,18 +1,20 @@
 import asyncio
 import os
 import re
+import shlex
 from dotenv import load_dotenv
 
 
 from output_store import save_text, read_project_file
 from llm import get_llm, with_retry
+from gate import ALLOWED_PROGRAMS, SHELL_TOKENS, parse_commands
 from designer_agent import design_block
 load_dotenv()
 
-MAX_PRD_CHARS = 20_000
-MAX_SDD_ATTEMPTS = 5  #TRIES
+MAX_PRD_CHARS = 25_000
+MAX_SDD_ATTEMPTS = 7  #TRIES
 # Must stay below the Developer's limit (DEVCANVAS_MAX_SDD_CHARS), which rejects longer SDDs outright.
-MAX_SDD_CHARS = int(os.getenv("DEVCANVAS_MAX_SDD_CHARS", "20000")) - 1000
+MAX_SDD_CHARS = int(os.getenv("DEVCANVAS_MAX_SDD_CHARS", "25000")) - 1000
 ARCHITECT_MAX_TOKENS = int(os.getenv("ARCHITECT_MAX_TOKENS", "12000"))
 
 ARCHITECT_SYSTEM_PROMPT = """
@@ -85,7 +87,8 @@ For every file that another file imports, list its exports with exact names and 
 - Backend: module path | exported names | function signatures (name, parameters, return type).
 - Frontend: module path | exported names | for hooks, the exact names of the returned values and functions; for components, the exact props.
 Signatures only. No bodies.
-For canvas, game or other real-time frontends, also require a test hook `window.__qa`, set by the entry module:
+When there is a backend it owns the game state: do NOT define any window test hook, and list for each hook function the endpoint it calls.
+ONLY when the project has NO backend (all rules run in the browser), for canvas, game or other real-time frontends also require a test hook `window.__qa`, set by the entry module:
 `getState()` returns a plain copy of the live state and `setState(partial)` overwrites parts of it. List the exact
 field names. All timing must use requestAnimationFrame, setTimeout, Date.now or performance.now.
 
@@ -113,6 +116,8 @@ Rules:
   backend folder or Python files, all four backend_* commands are `none`, and the frontend lives in the project
   root (package.json and index.html at the top level). Do not add React or any UI framework unless it is asked for.
 - If the frontend is in a subfolder, write its commands as `cd frontend && ...`, not `npm --prefix`.
+- Every file a command names must exist in Section 3.
+- Never list lockfiles in Section 3. Plan files small enough to stay under about 250 lines each.
 - Return only the SDD in Markdown. No preamble, no closing remarks, and do not wrap the whole document in a code fence.
 - Be specific. Use exact names for tables, routes, fields.
 - Do not over-engineer. Prefer simple, mainstream choices.
@@ -130,7 +135,7 @@ If the frontend and backend run on different ports, the backend must enable CORS
 """
 
 SUMMARIZE_PROMPT = """
-Compress the following PRD into a technical brief under 1500 tokens.
+Compress the following PRD into a technical brief under 4500 tokens.
 Keep: features, users, tech stack mentions, acceptance criteria, constraints.
 Remove: prose, repetition, examples, marketing language.
 Return only the compressed brief.
@@ -171,9 +176,8 @@ REQUIRED_COMMAND_KEYS = [
 ]
 
 
-PLACEHOLDER_RE = re.compile(
-    r"\bTBD\b|\bTODO\b|<\s*(?:insert|your|placeholder|\.{2,})[^>\n]*>",
-    re.IGNORECASE,
+PLACEHOLDER_RE = re.compile(          # case-sensitive TBD / TODO: a to-do app has a "Todo" model
+    r"\bTBD\b|\bTODO\b|<\s*(?i:insert|your|placeholder|\.{2,})[^>\n]*>"
 )
 
 
@@ -212,6 +216,13 @@ def validate_sdd(sdd: str, no_backend: bool = False) -> list[str]:
         absent = [k for k in REQUIRED_COMMAND_KEYS if k not in keys]
         if absent:
             problems.append("Commands block is missing keys: " + ", ".join(absent))
+        # Reject here what the Gate would refuse later, when nothing can repair the SDD any more.
+        for key, cmd in parse_commands(sdd).items():
+            if key not in REQUIRED_COMMAND_KEYS or not cmd or key.endswith("_run"):
+                continue
+            problem = command_problem(cmd)
+            if problem:
+                problems.append(f"Command {key!r} cannot be run: {problem}")
 
     if no_backend:
         if block and re.search(r"^\s*backend_\w+\s*:(?!\s*[\"']?none\b)", block.group(1), re.MULTILINE):
@@ -236,6 +247,25 @@ def validate_sdd(sdd: str, no_backend: bool = False) -> list[str]:
     #     problems.append("Section 10 contains placeholders (TBD, <...>, or etc.).")
 
     return problems
+
+
+def command_problem(cmd: str) -> str:
+    """Why the Gate would refuse this command, or "". (Folders are not checked: no code exists yet.)"""
+    try:
+        tokens = shlex.split(cmd)
+    except ValueError as e:
+        return str(e)
+    if len(tokens) >= 3 and tokens[0] == "cd" and tokens[2] == "&&":
+        tokens = tokens[3:]
+    while tokens and re.fullmatch(r"[A-Za-z_]\w*=.*", tokens[0]):
+        tokens.pop(0)
+    if not tokens:
+        return "it is empty"
+    if any(t in SHELL_TOKENS for t in tokens):
+        return "only one command is allowed, optionally after `cd <folder> &&`"
+    if tokens[0].lower().removesuffix(".exe") not in ALLOWED_PROGRAMS:
+        return f"program {tokens[0]!r} is not allowed (use {', '.join(sorted(ALLOWED_PROGRAMS))})"
+    return ""
 
 
 async def run_architect_agent(project_slug: str) -> str:

@@ -27,8 +27,18 @@ MAX_QA_FIX_ROUNDS = int(os.getenv("DEVCANVAS_QA_FIX_ROUNDS", "3"))
 
 
 def _sources(code_dir) -> dict:
-    skip = {"node_modules", "dist", "build", "__pycache__", ".venv"}
+    skip = {"node_modules", "dist", "build", "__pycache__", ".venv", ".pytest_cache"}
     return {p: p.read_bytes() for p in code_dir.rglob("*") if p.is_file() and not skip & set(p.parts)}
+
+
+def _restore(code_dir, before: dict) -> None:
+    """Put the sources back exactly as they were (used when a QA fix broke a working build)."""
+    for path in _sources(code_dir):
+        if path not in before:
+            path.unlink(missing_ok=True)
+    for path, data in before.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
 
 
 def final_label(gate_passed: bool, qa_status: str) -> str:
@@ -94,8 +104,11 @@ async def run_qa_loop(slug: str) -> tuple[str, str]:
         gate_passed = (await run_gate(slug)).passed
         if not gate_passed:                    # the QA fix broke the build: let the normal Fixer repair it
             gate_passed = (await run_fixer(slug)).status == "ok"
-        if not gate_passed:
-            return "failed", report.status
+        if not gate_passed:                    # never leave the project worse than QA found it
+            _restore(code_dir, before)
+            gate_passed = (await run_gate(slug)).passed
+            print("The QA fix broke the build and could not be repaired; restored the last working code.")
+            break
         report = await run_qa(slug)
         print(format_report(report))
     return final_label(gate_passed, report.status), report.status

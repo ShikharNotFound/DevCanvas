@@ -270,16 +270,17 @@ async def ensure_ui_deps(bindir: Path, cwd: Path, needs_backend: bool) -> None:
 
     probe = ["-c", "from playwright.sync_api import sync_playwright\nimport pytest\n"
                    "with sync_playwright() as p: p.chromium.launch().close()"]
+    # Checked first: Playwright can already be present in a venv that has no uvicorn.
+    if needs_backend and not (await run(["-c", "import uvicorn"], 60))[0]:
+        ok, out = await run(["-m", "pip", "install", "--disable-pip-version-check", "-q", "uvicorn"], INSTALL_TIMEOUT_S)
+        if not ok:
+            raise UIError(f"could not install uvicorn: {trim_output(out)[-300:]}")
     if (await run(probe, 90))[0]:
         return
     ok, out = await run(["-m", "pip", "install", "--disable-pip-version-check", "-q", "pytest", PLAYWRIGHT_SPEC],
                         INSTALL_TIMEOUT_S)
     if not ok:
         raise UIError(f"could not install Playwright: {trim_output(out)[-300:]}")
-    if needs_backend:
-        ok, out = await run(["-m", "pip", "install", "--disable-pip-version-check", "-q", "uvicorn"], INSTALL_TIMEOUT_S)
-        if not ok:
-            raise UIError(f"could not install uvicorn: {trim_output(out)[-300:]}")
     if (await run(probe, 90))[0]:
         return
     ok, out = await run(["-m", "playwright", "install", "chromium"], INSTALL_TIMEOUT_S)

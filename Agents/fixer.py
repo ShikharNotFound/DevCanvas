@@ -165,7 +165,7 @@ class FixResult:
 
 
 # ── Context building ─────────────────────────────────────────────────────────
-def contracts_excerpt(sdd: str, limit: int = 14_000) -> str:
+def contracts_excerpt(sdd: str, limit: int = 20_000) -> str:
     m = re.search(r"(## 10\. Contracts.*?)(?=\n## 11\.|\Z)", sdd, re.S)
     return (m.group(1) if m else sdd)[:limit]
 
@@ -198,7 +198,9 @@ def gather_files(code_dir, step: StepResult, all_files: list[str]) -> list[tuple
     used = 0
     for rel in sorted(all_files, key=lambda r: (priority(r), r)):
         p = code_dir / rel
-        if PurePosixPath(rel).suffix.lower() not in TEXT_EXTS or p.stat().st_size > MAX_FILE_CONTEXT_BYTES:
+        # A file named in the error is always shown, however large: it cannot be fixed unseen.
+        too_big = p.stat().st_size > (MAX_FILE_CONTEXT_BYTES if priority(rel) else 3 * MAX_FILE_CONTEXT_BYTES)
+        if PurePosixPath(rel).suffix.lower() not in TEXT_EXTS or too_big:
             continue
         try:
             text = p.read_text(encoding="utf-8")
@@ -261,7 +263,10 @@ def build_prompt(
 
 def failure_signature(step: StepResult) -> str:
     """Stable fingerprint of a failure so 'same error again' is detectable (digits and paths vary)."""
-    text = re.sub(r"[0-9]+|[A-Za-z]:[\\/][^\s]*|/[^\s]*/", "#", step.output)[:600]
+    # The first lines are usually a banner that never changes; fingerprint the error lines instead.
+    lines = step.output.splitlines()
+    errors = [ln for ln in lines if re.search(r"(?i)error|fail|exception|assert", ln)] or lines[-20:]
+    text = re.sub(r"[0-9]+|[A-Za-z]:[\\/][^\s]*|/[^\s]*/", "#", "\n".join(errors))[:4000]
     return hashlib.sha1(f"{step.key}|{text}".encode()).hexdigest()
 
 
@@ -353,32 +358,38 @@ def apply_patch(project_dir, code_dir, data: dict, round_no: int, entry: RoundLo
 # ── The loop ─────────────────────────────────────────────────────────────────
 async def _ask(llm, prompt: str, tokens: list[int]) -> str:
     last: Optional[Exception] = None
+    budget = FIX_MAX_TOKENS
     for attempt in range(LLM_ATTEMPTS):
         if tokens[0] >= TOKEN_BUDGET:
             raise RuntimeError(f"fixer token budget of {TOKEN_BUDGET} exhausted")
         try:
             res = await asyncio.wait_for(
-                llm.generate(system=FIX_PROMPT, user=prompt, temperature=0.1, json_mode=True, max_tokens=FIX_MAX_TOKENS),
+                llm.generate(system=FIX_PROMPT, user=prompt, temperature=0.1, json_mode=True, max_tokens=budget),
                 timeout=FIX_LLM_TIMEOUT_S,
             )
             tokens[0] += res.total_tokens
             if res.truncated:
                 async def more(p: str):
                     r = await asyncio.wait_for(
-                        llm.generate(system=FIX_PROMPT, user=p, temperature=0.1, max_tokens=FIX_MAX_TOKENS),
+                        llm.generate(system=FIX_PROMPT, user=p, temperature=0.1, max_tokens=budget),
                         timeout=FIX_LLM_TIMEOUT_S,
                     )
                     tokens[0] += r.total_tokens
                     return r
 
                 res = await finish_truncated(more, prompt, res)
-            if res.truncated:
+            if res.truncated:       # still unfinished after continuing: ask for more room and less output
+                budget = min(32_000, budget * 2)
+                prompt += ("\nYour last reply was cut off. Return at most 3 files, the most important ones first; "
+                           "the rest can be fixed in the next round.")
                 raise LLMError("patch was cut off at the token limit", retryable=True)
             return res.text
         except (asyncio.TimeoutError, LLMError) as e:
             if isinstance(e, LLMError) and not e.retryable:
                 raise
             last = e
+            if "finish_reason=length" in str(e) or "stop_reason=max_tokens" in str(e):
+                budget = min(32_000, budget * 2)
             await asyncio.sleep(min(30, 2 ** (attempt + 1)))
     raise RuntimeError(f"LLM failed after {LLM_ATTEMPTS} attempts: {last}")
 
@@ -506,7 +517,7 @@ async def run_fixer(project_slug: str, max_rounds: int = MAX_ROUNDS) -> FixResul
             result.contract_issues += [e.contract_issue for e in entries if e.contract_issue]
 
             # Every fixer flagged the SDD itself as wrong — more rounds will not help.
-            if entries and all(e.contract_issue for e in entries):
+            if entries and all(e.contract_issue and not (e.written or e.deleted) for e in entries):
                 result.error = (
                     "all fix attempts reported a contract issue; fix the SDD and re-run the Architect: "
                     + "; ".join(result.contract_issues[:3])

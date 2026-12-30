@@ -134,7 +134,7 @@ PERF_RE = re.compile(
     r"(?i)(\b\d+(?:\.\d+)?\s*(?:ms|milliseconds?|seconds?|secs?|fps|hz|kb|mb|gb)\b"
     r"|\bfps\b|\bframe[ -]?rate\b|\blatency\b|\bthroughput\b|\b[345]g\b|\bbandwidth\b"
     r"|\bconcurrent users\b|\brequests per second\b|\brps\b|\buptime\b|\bmemory usage\b"
-    r"|\bcpu\b|\bram\b|\bload time\b|\bpage load\b|\bresponse time\b|\bwithin \d+)"
+    r"|\bcpu\b|\bram\b|\bload time\b|\bpage load\b|\bresponse time\b)"
 )
 
 # With a window.__qa test hook (SDD 10.6) the browser tests can drive the fake clock, so plain durations are testable.
@@ -365,7 +365,7 @@ def find_section(sdd: str, number: int, keyword: str) -> str:
     return m.group(0).strip() if m else ""
 
 
-def qa_context(sdd: str, limit: int = 16_000) -> str:
+def qa_context(sdd: str, limit: int = 22_000) -> str:
     """Stack, data model, API endpoints and contracts. No source code."""
     parts = [
         find_section(sdd, 2, "technology"),
@@ -436,22 +436,27 @@ def build_prompt(
 
 async def ask_llm(llm, user: str, tokens: list[int], system: str = QA_PROMPT) -> str:
     last: Optional[Exception] = None
+    budget = MAX_TOKENS
     for attempt in range(LLM_ATTEMPTS):
         if tokens[0] >= TOKEN_BUDGET:
             raise QAError(f"QA token budget of {TOKEN_BUDGET} exhausted")
         try:
             res = await asyncio.wait_for(
-                llm.generate(system=system, user=user, temperature=0.1, json_mode=True, max_tokens=MAX_TOKENS),
+                llm.generate(system=system, user=user, temperature=0.1, json_mode=True, max_tokens=budget),
                 timeout=LLM_TIMEOUT_S,
             )
             tokens[0] += res.total_tokens
             if res.truncated:
+                budget = min(32_000, budget * 2)
+                user += "\nYour last reply was cut off. Write shorter tests: one focused test per requirement."
                 raise LLMError("reply was cut off at the output-token limit", retryable=True)
             return res.text
         except (asyncio.TimeoutError, LLMError) as e:
             if isinstance(e, LLMError) and not e.retryable:
                 raise
             last = e
+            if "finish_reason=length" in str(e) or "stop_reason=max_tokens" in str(e):
+                budget = min(32_000, budget * 2)
             log.warning("QA model call failed (%s); retrying", e or type(e).__name__)
             await asyncio.sleep(min(30, 2 ** (attempt + 1)))
     raise QAError(f"the model failed after {LLM_ATTEMPTS} attempts: {last or 'timed out'}")
@@ -620,7 +625,8 @@ async def generate_tests(
     allowed = {r.num for r in candidates}
     best: Optional[GeneratedTests] = None
     prev, probs = previous, list(problems)
-    for attempt in range(2):
+    fewest = len(candidates) + 1
+    for attempt in range(4):
         prompt = build_prompt(candidates, context, tree, prev, probs, layer.snapshot if layer else "")
         text = await ask_llm(llm, prompt, tokens, layer.prompt if layer else QA_PROMPT)
         try:
@@ -651,8 +657,10 @@ async def generate_tests(
         ]
         if not missing:
             return got
+        if len(missing) < fewest:          # keep the draft that covers the most
+            best, fewest = got, len(missing)
         prev = files
-        probs = [f"{rid} is testable (not marked testable=false) but has no test; add one or mark it not testable" for rid in missing]
+        probs = [f"{rid} is testable (not marked testable=false) but has no test; add one (keep all existing tests) or mark it not testable" for rid in missing]
     if best is None:
         notes.append("the model did not produce acceptable tests: " + "; ".join(probs[:3]))
     return best
@@ -1018,7 +1026,7 @@ async def run_layer(
         if changed:
             raise QAError(f"the locked {layer.name} tests were modified ({changed}). Re-run with --regen.")
         if manifest.get("prd_sha256") != prd_sha:
-            log.info("QA %s: prd.md changed since the tests were written; regenerating them", layer.name)
+            log.info("QA %s: prd.md or sdd.md changed since the tests were written; regenerating them", layer.name)
             manifest = None
 
     if manifest is not None:
@@ -1142,7 +1150,8 @@ async def run_qa(project_slug: str, regenerate: bool = False) -> QAReport:
         report.layers = {"api": "ran" if backend_cwd else no_api, "ui": "ran" if target else no_ui}
 
         bindir = await ensure_venv(project_dir / ".gate_venv")
-        prd_sha = _sha256(prd.encode("utf-8"))
+        # Locked tests depend on the contracts too: a new SDD (ports, routes, fields) makes them stale.
+        prd_sha = _sha256(f"{prd}\n{qa_context(sdd)}".encode("utf-8"))
         args = (bindir, sdd, prd_sha, regenerate, tokens, report)
         per_layer: list[list[RequirementResult]] = []
         errors: list[str] = []

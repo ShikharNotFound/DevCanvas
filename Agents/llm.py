@@ -11,9 +11,10 @@ Environment
 -----------
 {ROLE}_PROVIDER / LLM_PROVIDER     groq | openai | anthropic | gemini | ollama | echo   (default: groq)
 {ROLE}_MODEL    / LLM_MODEL        model name (provider default used if unset)
-LLM_TIMEOUT                        per-request timeout in seconds            (default 120)
+LLM_TIMEOUT                        per-request timeout in seconds            (default 600)
 LLM_SDK_RETRIES                    SDK-level retries for 429/5xx             (default 2)
 LLM_MAX_TOKENS                     default max output tokens                 (default 8192)
+LLM_REASONING_EFFORT               low | medium | high, for reasoning models that accept it (default unset)
 
 Verify the default model names below against your provider's current model list.
 """
@@ -30,7 +31,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-DEFAULT_TIMEOUT = float(os.getenv("LLM_TIMEOUT", "120"))
+DEFAULT_TIMEOUT = float(os.getenv("LLM_TIMEOUT", "600"))
 DEFAULT_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "8192"))
 SDK_MAX_RETRIES = int(os.getenv("LLM_SDK_RETRIES", "2"))
 
@@ -104,7 +105,7 @@ def _join(head: str, tail: str) -> str:
         if head.endswith(tail[:n]):
             return head + tail[n:]
     line = head.rsplit("\n", 1)[-1]             # models often restart the line that was cut
-    if len(line.strip()) >= 8 and tail.startswith(line):
+    if len(line.strip()) >= 4 and tail.startswith(line):
         return head + tail[len(line):]
     return head + tail
 
@@ -127,6 +128,22 @@ async def finish_truncated(ask, user: str, first: LLMResult, rounds: int = CONTI
         )
         res = LLMResult(text=_join(res.text, more.text), truncated=more.truncated)
     return res
+
+
+def _relax(kwargs: dict, error: str, token_param: str) -> bool:
+    """Change one rejected setting so the request can be sent again. False if nothing is left to try."""
+    error = error.lower()
+    if "reasoning" in error and kwargs.pop("extra_body", None) is not None:
+        return True
+    if "temperature" in error and kwargs.pop("temperature", None) is not None:
+        return True
+    if re.search(r"max_(?:completion_|output_)?tokens|context.length|maximum context|too large", error):
+        current = kwargs.get(token_param, 0)
+        if current > 1024:
+            kwargs[token_param] = max(1024, current // 2)
+            return True
+    # The JSON hint is already in the prompt, so response_format can always be dropped.
+    return kwargs.pop("response_format", None) is not None
 
 
 # ── Base class ───────────────────────────────────────────────────────────────
@@ -185,20 +202,20 @@ class OpenAICompatibleClient(LLMClient):
             kwargs["temperature"] = temperature
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
+        effort = os.getenv("LLM_REASONING_EFFORT", "").strip().lower()
+        if effort:
+            kwargs["extra_body"] = {"reasoning_effort": effort}
 
-        try:
-            resp = await self._client.chat.completions.create(**kwargs)
-        except Exception as exc:
-            # Some providers/models reject response_format. The JSON hint is already in the
-            # prompt, so retry once without it.
-            if json_mode and getattr(exc, "status_code", None) == 400:
-                kwargs.pop("response_format", None)
-                try:
-                    resp = await self._client.chat.completions.create(**kwargs)
-                except Exception as exc2:
-                    raise _classify(exc2) from exc2
-            else:
-                raise _classify(exc) from exc
+        # Providers differ in what they accept. On a 400 / 413, remove or shrink the offending setting.
+        for _ in range(8):
+            try:
+                resp = await self._client.chat.completions.create(**kwargs)
+                break
+            except Exception as exc:
+                if getattr(exc, "status_code", None) not in (400, 413) or not _relax(kwargs, str(exc), self._token_param):
+                    raise _classify(exc) from exc
+        else:
+            raise LLMError("the provider kept rejecting the request settings")
 
         if not resp.choices:
             raise LLMError("provider returned no choices", retryable=True)
@@ -235,10 +252,19 @@ class AnthropicClient(LLMClient):
         if temperature is not None:
             kwargs["temperature"] = temperature
 
-        try:
-            resp = await self._client.messages.create(**kwargs)
-        except Exception as exc:
-            raise _classify(exc) from exc
+        for _ in range(3):
+            try:
+                # Streaming: the SDK refuses long non-streaming requests (large max_tokens).
+                async with self._client.messages.stream(**kwargs) as stream:
+                    resp = await stream.get_final_message()
+                break
+            except Exception as exc:
+                status = getattr(exc, "status_code", None)
+                if status == 400 and "temperature" in str(exc).lower() and kwargs.pop("temperature", None) is not None:
+                    continue
+                raise _classify(exc) from exc
+        else:
+            raise LLMError("the provider kept rejecting the request settings")
 
         text = "".join(b.text for b in resp.content if getattr(b, "type", None) == "text")
         if not text.strip():
