@@ -269,7 +269,9 @@ const PillNav = ({
     stretch: clamp(stretch, 0, 1)
   };
   const settingsRef = useRef(settings);
-  settingsRef.current = settings;
+  useEffect(() => {
+    settingsRef.current = settings;
+  });
 
   const palette = THEMES[theme] ?? THEMES.dark;
   const vars: Record<string, string> = { ...palette, ...(SIZES[size] ?? SIZES.md) };
@@ -669,9 +671,8 @@ const PillNav = ({
     });
   }, [collapsed, joined]);
 
-  useEffect(() => {
-    if (!collapsed && open) setOpen(false);
-  }, [collapsed, open]);
+  // Adjusting state during render: close the menu as soon as the nav expands.
+  if (!collapsed && open) setOpen(false);
 
   useLayoutEffect(() => {
     const panel = panelRef.current;
@@ -702,19 +703,15 @@ const PillNav = ({
         );
       });
     } else {
-      if (reduce) {
-        setPanelShown(false);
-        return undefined;
-      }
       const morph = panel.animate([{ clipPath: end }, { clipPath: start }], {
-        duration: 380,
+        duration: reduce ? 0 : 380,
         easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
         fill: 'forwards'
       });
       morph.onfinish = () => setPanelShown(false);
       running.push(morph);
       rows.forEach(row => {
-        running.push(row.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' }));
+        running.push(row.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduce ? 0 : 160, fill: 'forwards' }));
       });
     }
     return () => {

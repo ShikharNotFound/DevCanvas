@@ -28,7 +28,7 @@ MAX_QA_FIX_ROUNDS = int(os.getenv("DEVCANVAS_QA_FIX_ROUNDS", "3"))
 
 def _sources(code_dir) -> dict:
     skip = {"node_modules", "dist", "build", "__pycache__", ".venv", ".pytest_cache"}
-    return {p: p.read_bytes() for p in code_dir.rglob("*") if p.is_file() and not skip & set(p.parts)}
+    return {p: p.read_bytes() for p in code_dir.rglob("*") if p.is_file() and not skip & set(p.relative_to(code_dir).parts)}
 
 
 def _restore(code_dir, before: dict) -> None:

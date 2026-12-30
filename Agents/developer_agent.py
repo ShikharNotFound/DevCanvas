@@ -15,13 +15,13 @@ import hashlib
 import json
 import logging
 import os
+import posixpath
 import random
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -771,10 +771,12 @@ def cross_check(files: dict[str, str]) -> dict[str, list[str]]:
             continue
         base = PurePosixPath(p).parent
         for m in _JS_REL_IMPORT_RE.finditer(c):
-            spec = m.group(1)
-            joined = PurePosixPath(os.path.normpath((base / spec).as_posix()))
+            spec = re.split(r"[?#]", m.group(1))[0]          # Vite: './a.css?inline'
+            joined = PurePosixPath(posixpath.normpath((base / spec).as_posix()))
             cands = [joined.as_posix() + e for e in _JS_RESOLVE_EXTS]
             cands += [(joined / f"index{e}").as_posix() for e in _JS_RESOLVE_EXTS[1:]]
+            if joined.suffix in (".js", ".jsx", ".mjs", ".cjs"):  # TypeScript ESM: './a.js' means a.ts
+                cands += [joined.with_suffix(e).as_posix() for e in (".ts", ".tsx", ".mts", ".cts")]
             if not any(cand in known for cand in cands):
                 problems[p].append(f"cross-ref: import '{spec}' does not match any file in the project")
     return dict(problems)

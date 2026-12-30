@@ -39,10 +39,10 @@ export interface AuthFormApi {
   onSubmit: (e: FormEvent) => Promise<void>;
 }
 
-export function useAuthForm(): AuthFormApi {
+export function useAuthForm(initialTab: Tab = 'login'): AuthFormApi {
   const router = useRouter();
 
-  const [tab, setTabState] = useState<Tab>('login');
+  const [tab, setTabState] = useState<Tab>(initialTab);
   const [name, setNameState] = useState('');
   const [email, setEmailState] = useState('');
   const [password, setPasswordState] = useState('');
