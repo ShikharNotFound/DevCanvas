@@ -55,7 +55,7 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
-MAX_SDD_CHARS = _env_int("DEVCANVAS_MAX_SDD_CHARS", 20_000)
+MAX_SDD_CHARS = _env_int("DEVCANVAS_MAX_SDD_CHARS", 25_000)
 MAX_FILES = 50
 MAX_FILE_BYTES = 1_000_000
 MAX_REPAIRS = 2                                        # repair attempts per file

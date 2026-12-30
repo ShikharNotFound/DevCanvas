@@ -96,6 +96,10 @@ Rules:
   marking an item done; it is usually a checkbox inside the row. Use click(), then expect(...).to_be_checked().
 - Assert the state the requirement names. For "incomplete", expect the checkbox not_to_be_checked().
 - Do not test input that the page itself prevents (for example text longer than maxlength).
+- One requirement per test. Never combine several requirements into one "lifecycle" test.
+- The snapshot shows only the start page. If a form is behind a button or in a dialog, click that button first,
+  then scope selectors to `page.get_by_role("dialog")` when there is one.
+- `page.request.post` takes `data=`, not `json=`. `Locator.first` is a property: never call it.
 - Every test is a plain `def` named `test_fr<NN>_<description>` with real assertions. No skip or xfail.
 - Allowed imports: pytest, playwright.sync_api and the Python standard library. No external URLs.
 - If a requirement cannot be observed honestly in a browser (internal constants, pure API behaviour, performance,

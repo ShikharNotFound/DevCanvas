@@ -859,6 +859,9 @@ def triage(o: TestOutcome) -> tuple[str, str]:
     if exc_name in BAD_TEST_EXCEPTIONS:
         return "bad_test", f"the test code itself raised {exc_name}: {o.message[:200]}"
     in_tests = _last_frame_in_tests(o.detail)
+    # Calling a library the wrong way (post(json=...), locator()) crashes in the test's own frame.
+    if exc_name in ("TypeError", "AttributeError") and in_tests:
+        return "bad_test", f"the test code itself raised {exc_name}: {o.message[:200]}"
     if o.outcome == "error":
         if in_tests is False:
             return "bad_code", "the application raised an error while the test was starting"
