@@ -2,7 +2,8 @@
 gate.py - DevCanvas execution gate.
 
 Runs the commands from the SDD's "### 10.7 Commands" block against <project>/code and reports
-what actually happens: install, import check, tests, type check, build. Nothing here uses an LLM.
+what actually happens: install, import check, tests, type check, build,
+and a static styling check. Nothing here uses an LLM.
 
     python gate.py [project-slug]          # prints a summary, writes <project>/gate_report.json
 
@@ -37,7 +38,7 @@ from output_store import get_project_dir, read_project_file, safe_join, safe_wri
 # ── Configuration ────────────────────────────────────────────────────────────
 STACKS: dict[str, list[str]] = {
     "backend": ["backend_install", "backend_import_check", "backend_test"],
-    "frontend": ["frontend_install", "frontend_typecheck", "frontend_test", "frontend_build"],
+    "frontend": ["frontend_install", "frontend_typecheck", "frontend_test", "frontend_build", "frontend_style_check"],
 }
 
 
@@ -102,7 +103,8 @@ class GateReport:
     def passed(self) -> bool:
         if self.error:
             return False
-        ran = [s for s in self.steps if s.status == "passed"]
+        # The static check alone does not show that anything works.
+        ran = [s for s in self.steps if s.status == "passed" and s.key != "frontend_style_check"]
         return bool(ran) and not any(s.is_failure or s.status == "blocked" for s in self.steps)
 
     def first_failures(self) -> list[StepResult]:
@@ -406,6 +408,96 @@ def find_suspect_files(output: str, code_dir: Path, cwd: Path, limit: int = 8) -
     return found
 
 
+# ── Static styling check ─────────────────────────────────────────────────────
+# Tailwind classes without Tailwind break nothing that install, tsc, tests or build can see.
+TAILWIND_CLASS_RE = re.compile(
+    r"^(?:(?:sm|md|lg|xl|2xl|hover|focus|active|disabled|dark):)*-?(?:"
+    r"(?:p|m)[trblxy]?-\d+(?:\.5)?|(?:gap|space-[xy])-\d+|(?:w|h)-(?:\d+|full|screen)|max-w-(?:xs|sm|md|lg|xl|\[.+\])|"
+    r"(?:bg|text|border)-(?:white|black|[a-z]+-\d{2,3}|\[.+\])(?:/\d+)?|text-(?:xs|sm|base|lg|[2-6]?xl|center)|"
+    r"font-(?:medium|semibold|bold)|rounded-(?:sm|md|lg|xl|full|\[.+\])|shadow-(?:xs|sm|md|lg|xl)|"
+    r"items-(?:center|start|end)|justify-(?:center|between|start|end)|flex-(?:col|row|1|wrap)|"
+    r"(?:scale|opacity|z|duration)-\d+|inset-0|transition-(?:all|colors|opacity|transform))$"
+)
+CLASS_ATTR_RE = re.compile(r"\bclass(?:Name)?\s*=\s*")
+MIN_UNSTYLED_CLASSES = 3             # one or two look-alike names are not proof
+
+
+def _class_values(source: str):
+    """The text of every className value: a quoted string, or a whole {...} expression."""
+    for m in CLASS_ATTR_RE.finditer(source):
+        i = m.end()
+        opener = source[i : i + 1]
+        if opener in ("'", '"'):
+            end = source.find(opener, i + 1)
+            yield source[i + 1 : end]
+        elif opener == "{":
+            depth = 0
+            for j in range(i, len(source)):
+                depth += {"{": 1, "}": -1}.get(source[j], 0)
+                if depth == 0:
+                    yield source[i + 1 : j]
+                    break
+
+
+def _tailwind_configured(frontend: Path, css: str) -> bool:
+    index = frontend / "index.html"
+    if index.is_file() and "cdn.tailwindcss.com" in index.read_text(encoding="utf-8", errors="replace"):
+        return True
+    try:
+        pkg = json.loads((frontend / "package.json").read_text(encoding="utf-8"))
+        deps = {**pkg.get("dependencies", {}), **pkg.get("devDependencies", {})}
+    except (OSError, ValueError):
+        return False
+    if "tailwindcss" not in deps:
+        return False
+    if "@tailwindcss/vite" in deps:                       # v4, Vite plugin
+        wired = any("@tailwindcss/vite" in p.read_text(encoding="utf-8", errors="replace")
+                    for p in frontend.glob("vite.config.*"))
+    else:                                                 # PostCSS (v3 or v4)
+        wired = any(frontend.glob("postcss.config.*")) or "postcss" in pkg
+    return wired and bool(re.search(r"""@tailwind\s|@import\s+["']tailwindcss""", css))
+
+
+def check_styles(code_dir: Path) -> tuple[str, str, list[str]]:
+    """-> (status, message, suspect files)."""
+    frontend = code_dir / "frontend" if (code_dir / "frontend" / "package.json").is_file() else code_dir
+
+    def files(*suffixes: str) -> list[Path]:
+        return [p for p in sorted(frontend.rglob("*"))
+                if p.suffix in suffixes and p.is_file()
+                and not {"node_modules", "dist", "build"} & set(p.relative_to(frontend).parts)]
+
+    sources = files(".tsx", ".jsx")
+    if not sources:
+        return "skipped", "no .tsx or .jsx files", []
+    css = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in files(".css", ".scss"))
+    if _tailwind_configured(frontend, css):
+        return "passed", "", []
+
+    own = set(re.findall(r"\.([A-Za-z_][\w-]*)", css))      # hand-written classes are fine
+    unstyled: set[str] = set()
+    suspects: list[str] = []
+    lines: list[str] = []
+    for path in sources:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        tokens = {t for value in _class_values(text) for t in re.split(r"""[\s'"`{}()?$,]+""", value)}
+        found = sorted(t for t in tokens - own if TAILWIND_CLASS_RE.match(t))
+        if found:
+            rel = path.relative_to(code_dir).as_posix()
+            unstyled.update(found)
+            suspects.append(rel)
+            lines.append(f"  {rel}: {' '.join(found[:8])}")
+    if len(unstyled) < MIN_UNSTYLED_CLASSES:
+        return "passed", "", []
+    message = (
+        f"Error: {len(unstyled)} Tailwind classes are used, but Tailwind is not set up, so they have no effect.\n"
+        + "\n".join(lines)
+        + "\nFix: follow the styling choice in the SDD. Either set up Tailwind completely (dependency, build config "
+          "and CSS import) or replace these classes with rules in the project's CSS."
+    )
+    return "failed", message, suspects
+
+
 # ── The runner ───────────────────────────────────────────────────────────────
 async def _ensure_pytest(cwd: Path, env: dict[str, str]) -> None:
     """The test runner is the gate's job; a requirements.txt that forgets it is not a code bug."""
@@ -426,6 +518,13 @@ async def _run_stack(stack: str, keys: list[str], commands: dict, code_dir: Path
         results.append(step)
         if blocked_by:
             step.status, step.reason = "blocked", f"blocked by {blocked_by}"
+            continue
+        if key == "frontend_style_check":
+            step.status, message, step.suspect_files = check_styles(code_dir)
+            if step.is_failure:
+                step.output, step.reason = message, "Tailwind classes without Tailwind"
+            else:
+                step.reason = message
             continue
         if not cmd:
             step.reason = "no command in SDD 10.7"

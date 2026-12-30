@@ -92,6 +92,7 @@ STACK_CONFIG = {
     "frontend": {
         "package.json", "tsconfig.json", "vite.config.ts", "vite.config.js", "index.html",
         "tailwind.config.cjs", "postcss.config.cjs",
+        "tailwind.config.js", "tailwind.config.ts", "postcss.config.js", "index.css",
     },
 }
 
