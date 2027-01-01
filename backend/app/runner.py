@@ -95,6 +95,11 @@ def read_log(project_id: UUID, limit: int = 8000) -> str:
     return path.read_bytes()[-limit:].decode("utf-8", "replace") if path.is_file() else ""
 
 
+def result(project_id: UUID) -> str:
+    """'verified' only if QA proved the requirements; otherwise 'built'."""
+    return "verified" if "Pipeline finished: VERIFIED" in read_log(project_id) else "built"
+
+
 def make_zip(project_id: UUID) -> str | None:
     code = OUTPUT / slug(project_id) / "code"
     if not code.is_dir():

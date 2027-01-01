@@ -17,9 +17,9 @@
 .db-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
 .db pre { background: #000; padding: 16px; border-radius: 8px; max-height: 420px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
 .db-error { color: #ff8aa1; margin-bottom: 16px; }
-.db [data-status="completed"] { color: #6ee7b7; }
+.db [data-status="verified"] { color: #6ee7b7; }
 .db [data-status="failed"] { color: #ff8aa1; }
-.db [data-status="generating"] { color: #fbbf24; }
+.db [data-status="generating"], .db [data-status="built"] { color: #fbbf24; }
 @media (max-width: 700px) {
   .db { grid-template-columns: 1fr; align-content: start; }
   .db-side { position: static; max-height: 45vh; border-right: 0; border-bottom: 1px solid #2b2740; }

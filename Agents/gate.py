@@ -564,7 +564,7 @@ async def _run_stack(stack: str, keys: list[str], commands: dict, code_dir: Path
         elif code == 0:
             step.status = "passed"
         elif key.endswith("_test") and NO_TESTS_RE.search(out):
-            step.status, step.reason = "skipped", "no tests found"
+            step.status, step.reason = "failed", "no tests found"
         else:
             step.status = "failed"
         if step.is_failure:

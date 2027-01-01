@@ -44,7 +44,9 @@ Start with "# Design Document", then use exactly these headings:
 ## 1. Art Direction
 One specific style that fits this subject, in 2-3 sentences. Avoid generic looks
 (purple gradients, identical rounded cards, plain circles and rectangles as characters).
-
+Unless the PRD clearly calls for a flat 2D layout, default to a pseudo-3D or 3D look: depth,
+perspective, parallax, layered surfaces, soft shadows, and slight camera angles. Honor an explicit
+flat/2D request from the user's description first.
 ## 2. Design Tokens
 Exact hex colors with their roles, font stacks with fallbacks, type sizes, spacing scale, radius, shadows.
 Text must be readable against its background.

@@ -1,4 +1,5 @@
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
+from app import runner
 from uuid import UUID
 from datetime import datetime
 
@@ -20,6 +21,11 @@ class ProjectOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+    @computed_field
+    @property
+    def result(self) -> str | None:
+        return runner.result(self.id) if self.status == "completed" else None
 
 
 class ProjectList(BaseModel):

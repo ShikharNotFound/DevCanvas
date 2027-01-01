@@ -32,10 +32,12 @@ Use this exact structure and these exact headings:
 ## 2. Technology Stack
 Table: Category | Technology | Why
 Include only relevant categories (Frontend, Backend, Database, Auth, Hosting, etc.).
+For frontend projects involving graphics, animation, or games: default to Three.js / @react-three/fiber (R3F) or Canvas 2D with pseudo-3D transforms, plus GSAP for motion, unless the PRD explicitly requests a flat 2D stack.
 
 ## 3. File & Folder Structure
 Text tree showing the recommended project layout. Include real filenames. Every file that Section 10 refers to must appear here.
 Follow each framework's real conventions: for example, with Vite the index.html lives in the frontend project root next to vite.config, NOT in public/, and the entry file is the one index.html points to.
+For 3D/pseudo-3D projects: plan a `src/scene/` or `src/canvas/` folder with components/hooks for Three.js/R3F or Canvas 2D, plus a `src/hooks/useGameLoop.ts` or similar for the render loop. Keep shaders in `src/shaders/` if used.
 
 ## 4. Data Model
 For each entity: name, purpose, fields with types, relationships.
@@ -91,6 +93,7 @@ When there is a backend it owns the game state: do NOT define any window test ho
 ONLY when the project has NO backend (all rules run in the browser), for canvas, game or other real-time frontends also require a test hook `window.__qa`, set by the entry module:
 `getState()` returns a plain copy of the live state and `setState(partial)` overwrites parts of it. List the exact
 field names. All timing must use requestAnimationFrame, setTimeout, Date.now or performance.now.
+For pseudo-3D/3D frontends: export a `useScene` or `useGameLoop` hook returning `{ canvasRef, start, stop, state }` and a `<Canvas />` or `<Scene />` component accepting `{ onReady, onError }` props. The QA layer can use these for automated testing.
 
 ### 10.7 Commands
 One fenced block, language tag `yaml`, with exactly these keys. Use the value `none` only if a step truly does not apply. Every command must run from the project root and work on a clean checkout: start it with `cd backend && ` or
@@ -106,6 +109,7 @@ frontend_test: <command that runs once and exits, never watch mode, for example 
 frontend_build: <command>
 frontend_run: <command>
 ```
+For frontend_test with a 3D/pseudo-3D project, include vitest with `@testing-library/react` and a headless canvas mock (e.g., `canvas` package) so unit tests can run without a browser. The QA layer handles browser E2E separately.
 
 ## 11. Out of Scope
 Technical concerns NOT addressed in this design.

@@ -111,15 +111,15 @@ FastAPI routes are mounted under `/auth` and `/projects`:
 | `GET` | `/projects/{project_id}/log` | Last 8000 bytes of the run log | Access bearer token |
 | `GET` | `/projects/{project_id}/download` | Generated code as a zip | Access bearer token |
 
-Project records have `draft`, `generating`, `completed`, or `failed` status values. A run moves a project to `generating`, then to `completed` (Gate passed: `built` or `verified`) or `failed`. API docs are served at `/docs` when FastAPI is running.
+Project records have `draft`, `generating`, `completed`, or `failed` status values. A run moves a project to `generating`, then to `completed` (shown as `verified` if QA passed, otherwise `built`) or `failed`. API docs are served at `/docs` when FastAPI is running.
 
 ## Web generation
 
-Set `GENERATION_ENABLED=true` in `backend/.env` and configure an LLM provider (see above). `GENERATION_TIMEOUT` defaults to 3600 seconds.
+Set `GENERATION_ENABLED=true` in `backend/.env` and configure an LLM provider (see above). `GENERATION_TIMEOUT` defaults to 10800 seconds.
 
 - **Security:** generated code is executed on the API machine with your user's permissions, and provider keys are available to the pipeline. Enable this only when you trust everyone who can register.
 - Run one API process. Runs are queued one at a time; restarting the API marks unfinished runs `failed`, and **Run again** resumes from saved stages.
-- On Windows, run `uvicorn app.main:app --reload`, but avoid editing backend files during a run. Without `--reload`, the async PostgreSQL driver may reject the default Windows event loop.
+- On Windows, run `uvicorn app.main:app --reload --port 8010`, but avoid editing backend files during a run. Without `--reload`, the async PostgreSQL driver may reject the default Windows event loop.
 - Web projects are stored in `Agents/output/p-<project id>/`, with the log in `pipeline.log`.
 
 ## Local web setup
@@ -151,17 +151,17 @@ From `backend/` with the root Python environment activated:
 
 ```bash
 alembic upgrade head
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --port 8010
 ```
 
-The API listens at `http://localhost:8000`. The database URL must use the async SQLAlchemy driver form shown above.
+The API listens at `http://localhost:8010` (generated backends and QA use port 8000). The database URL must use the async SQLAlchemy driver form shown above.
 
 ### 3. Run Next.js
 
 Create `frontend/.env.local`:
 
 ```env
-API_URL=http://localhost:8000
+API_URL=http://localhost:8010
 ```
 
 Then from `frontend/`:

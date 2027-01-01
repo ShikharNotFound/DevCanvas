@@ -162,8 +162,8 @@ Completeness rules:
 - The first character of your reply is the first character of the file.
 - When there is a backend, hooks and components call the real API through the API client for every action and render what it returns. Never simulate the rules or keep fake local state in the frontend.
 - Wire every hook and component into the app with real handlers; remove unused variables and types.
-- Implement every behaviour the SDD and visual design assign to this file, in full. A simplified stand-in (for
-  example flat rectangles where the design describes a detailed car) is a failure, not a first version.
+- Implement every behaviour the SDD and visual design assign to this file, in full. A simplified stand-in (for example flat rectangles where the design describes a detailed car) is a failure, not a first version.
+- **Testing & Robustness:** Every written component, utility, or backend route must be fully tested, robust against edge cases (such as null/undefined inputs, loading/error states, overflow, network failures), and handle all required error paths gracefully. Write defensive, production-grade code.
 
 Consistency rules:
 - Only import names that appear in <INTERFACES>, or that the <MANIFEST> says a file exports. Match names, argument
@@ -444,6 +444,7 @@ PLACEHOLDER_VALUE_HINTS = (
 )
 TEMPLATE_SUFFIXES = (".example", ".sample", ".template", ".md", ".rst", ".txt", ".adoc")
 
+UNFINISHED_RE = re.compile(r"(?:#|//|/\*|<!--)\s*(?:TODO|FIXME)\b")
 PLACEHOLDER_RE = re.compile(      # TODO / FIXME are case-sensitive: "// Todo list" is a normal comment
     r"(?:#|//|/\*|<!--)\s*(?:TODO\b|FIXME\b|(?i:implement\s+(?:this|me|later|here)))"
     r"|raise\s+NotImplementedError|pass\s*#\s*(?i:stub|todo)"
@@ -543,7 +544,9 @@ def static_checks(path: str, content: str, truncated: bool = False) -> list[Issu
                 issues.append(Issue("block", "possible hardcoded credential assignment"))
                 break
 
-    if not is_doc and PLACEHOLDER_RE.search(content):
+    if not is_doc and UNFINISHED_RE.search(content):
+        issues.append(Issue("block", "unfinished code (TODO / FIXME comment)"))
+    elif not is_doc and PLACEHOLDER_RE.search(content):
         issues.append(Issue("warn", "contains placeholder (TODO / NotImplementedError / stub)"))
 
     if lower.endswith(".py"):

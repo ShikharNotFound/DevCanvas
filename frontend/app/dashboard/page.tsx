@@ -1,21 +1,31 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import LogoutButton from '@/components/LogoutButtton';
 import './dashboard.css';
 
-type Project = { id: string; name: string; description: string; status: string };
-
-async function api(path = '', init?: RequestInit) {
-  const res = await fetch(`/api/projects${path}`, init);
-  if (res.status === 401) window.location.assign('/login');
-  const data = res.status === 204 ? null : await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : 'Something went wrong. Try again.');
-  return data;
-}
+type Project = { id: string; name: string; description: string; status: string; result: string | null };
 
 export default function Dashboard() {
+  const router = useRouter();
+  const routerRef = useRef(router);
+  // Keep the router in a ref so the stable `api` helper never has to close over it.
+  useEffect(() => {
+    routerRef.current = router;
+  }, [router]);
+
+  async function api(path = '', init?: RequestInit) {
+    const res = await fetch(`/api/projects${path}`, init);
+    if (res.status === 401) {
+      routerRef.current.push('/login');
+      throw new Error('Unauthorized');
+    }
+    const data = res.status === 204 ? null : await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : 'Something went wrong. Try again.');
+    return data;
+  }
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -87,7 +97,7 @@ export default function Dashboard() {
           {projects?.map((p) => (
             <button key={p.id} aria-current={p.id === selected} onClick={() => open(p.id)}>
               <span>{p.name}</span>
-              <small data-status={p.status}>{p.status}</small>
+              <small data-status={p.result ?? p.status}>{p.result ?? p.status}</small>
             </button>
           ))}
         </nav>
@@ -111,7 +121,7 @@ export default function Dashboard() {
           <>
             <h1>{current.name}</h1>
             <p className="db-desc">{current.description}</p>
-            <p role="status">Status: <b data-status={current.status}>{current.status}</b></p>
+            <p role="status">Status: <b data-status={current.result ?? current.status}>{current.result ?? current.status}</b></p>
             <div className="db-actions">
               <button className="db-primary" disabled={busy || current.status === 'generating'}
                 onClick={() => act(async () => { await api(`/${current.id}/generate`, { method: 'POST' }); setLog(''); })}>
