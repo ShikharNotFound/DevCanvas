@@ -2,17 +2,17 @@ import asyncio
 import os
 import re
 import shlex
-from dotenv import load_dotenv
 
-
-from output_store import save_text, read_project_file
-from llm import get_llm, with_retry
-from gate import ALLOWED_PROGRAMS, SHELL_TOKENS, parse_commands
 from designer_agent import design_block
+from dotenv import load_dotenv
+from gate import ALLOWED_PROGRAMS, SHELL_TOKENS, parse_commands
+from llm import get_llm, with_retry
+from output_store import read_project_file, save_text
+
 load_dotenv()
 
 MAX_PRD_CHARS = 25_000
-MAX_SDD_ATTEMPTS = 7  #TRIES
+MAX_SDD_ATTEMPTS = 7  # TRIES
 # Must stay below the Developer's limit (DEVCANVAS_MAX_SDD_CHARS), which rejects longer SDDs outright.
 MAX_SDD_CHARS = int(os.getenv("DEVCANVAS_MAX_SDD_CHARS", "25000")) - 1000
 ARCHITECT_MAX_TOKENS = int(os.getenv("ARCHITECT_MAX_TOKENS", "12000"))
@@ -180,10 +180,9 @@ REQUIRED_COMMAND_KEYS = [
 ]
 
 
-PLACEHOLDER_RE = re.compile(          # case-sensitive TBD / TODO: a to-do app has a "Todo" model
+PLACEHOLDER_RE = re.compile(  # case-sensitive TBD / TODO: a to-do app has a "Todo" model
     r"\bTBD\b|\bTODO\b|<\s*(?i:insert|your|placeholder|\.{2,})[^>\n]*>"
 )
-
 
 
 def _clean_sdd(text: str) -> str:
@@ -229,23 +228,27 @@ def validate_sdd(sdd: str, no_backend: bool = False) -> list[str]:
                 problems.append(f"Command {key!r} cannot be run: {problem}")
 
     if no_backend:
-        if block and re.search(r"^\s*backend_\w+\s*:(?!\s*[\"']?none\b)", block.group(1), re.MULTILINE):
+        if block and re.search(
+            r"^\s*backend_\w+\s*:(?!\s*[\"']?none\b)", block.group(1), re.MULTILINE
+        ):
             problems.append("The user asked for no backend: set every backend_* command to none.")
         tree = sdd.split("## 3. File & Folder Structure", 1)[-1].split("## 4. Data Model", 1)[0]
         if re.search(r"\bbackend/|\.py\b", tree):
-            problems.append("The user asked for no backend: remove backend folders and Python files from Section 3.")
+            problems.append(
+                "The user asked for no backend: remove backend folders and Python files from Section 3."
+            )
 
     if len(sdd) > MAX_SDD_CHARS:
         problems.append(f"SDD is {len(sdd)} characters; the limit is {MAX_SDD_CHARS}. Shorten it.")
 
-   
     contracts = sdd.split("## 10. Contracts", 1)[-1].split("## 11. Out of Scope", 1)[0]
     m = PLACEHOLDER_RE.search(contracts.split("### 10.7", 1)[0])
     if m:
-        problems.append(f"Section 10 contains a placeholder {m.group(0)!r}. "
-        "Replace it with an exact value (not TBD, TODO, <insert>, <your>, or <...>)."
-    )
-   
+        problems.append(
+            f"Section 10 contains a placeholder {m.group(0)!r}. "
+            "Replace it with an exact value (not TBD, TODO, <insert>, <your>, or <...>)."
+        )
+
     # contracts = sdd.split("## 10. Contracts", 1)[-1].split("## 11. Out of Scope", 1)[0]
     # if re.search(r"\bTBD\b|<[^>\n]+>|\betc\.", contracts.split("### 10.7", 1)[0]):
     #     problems.append("Section 10 contains placeholders (TBD, <...>, or etc.).")
@@ -280,9 +283,9 @@ async def run_architect_agent(project_slug: str) -> str:
     try:
         prd = read_project_file(project_slug, "prd.md")
     except FileNotFoundError:
-        raise Exception(f"Missing prd.md for '{project_slug}'. Run PM agent first.")
+        raise Exception(f"Missing prd.md for '{project_slug}'. Run PM agent first.") from None
 
-    llm = get_llm("architect")   # not cached: see the note in llm.get_llm about event loops
+    llm = get_llm("architect")  # not cached: see the note in llm.get_llm about event loops
     print(f"[Architect Agent] Received PRD ({len(prd)} chars)")
 
     # 2. Compress if needed (Local model token limits)
@@ -299,7 +302,7 @@ async def run_architect_agent(project_slug: str) -> str:
     # 3. Generate the SDD, validating and retrying once with specific feedback
     try:
         description = read_project_file(project_slug, "description.txt")
-    except FileNotFoundError:       # projects created before the description was saved
+    except FileNotFoundError:  # projects created before the description was saved
         description = ""
     no_backend = bool(NO_BACKEND_RE.search(f"{description}\n{prd}"))
     if description:
@@ -310,12 +313,14 @@ async def run_architect_agent(project_slug: str) -> str:
     problems: list[str] = []
     for attempt in range(1, MAX_SDD_ATTEMPTS + 1):
         print(f"[Architect Agent] Calling LLM (attempt {attempt}/{MAX_SDD_ATTEMPTS})...")
-        res = await with_retry(lambda: llm.generate(
-            system=ARCHITECT_SYSTEM_PROMPT,
-            user=user_msg,
-            temperature=0.2,
-            max_tokens=ARCHITECT_MAX_TOKENS,
-        ))
+        res = await with_retry(
+            lambda user_msg=user_msg: llm.generate(
+                system=ARCHITECT_SYSTEM_PROMPT,
+                user=user_msg,
+                temperature=0.2,
+                max_tokens=ARCHITECT_MAX_TOKENS,
+            )
+        )
         sdd = _clean_sdd(res.text)
         problems = validate_sdd(sdd, no_backend)
         if res.truncated:
@@ -351,8 +356,9 @@ async def run_architect_agent(project_slug: str) -> str:
 
 # ── Standalone Entry Point (Kept for manual testing) ──
 if __name__ == "__main__":
-    from output_store import list_projects
     import sys
+
+    from output_store import list_projects
 
     projects = list_projects()
     if not projects:

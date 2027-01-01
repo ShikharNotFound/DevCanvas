@@ -6,18 +6,24 @@ import os
 import sys
 from pathlib import Path
 from typing import TypedDict
-from langgraph.graph import StateGraph, START, END
+
+from architect_agent import run_architect_agent
+from designer_agent import run_designer_agent
+from developer_agent import DOC_EXTS, run_developer_agent_detailed
+from fixer import run_fixer_agent
+from gate import run_gate
+from langgraph.graph import END, START, StateGraph
+from output_store import (
+    get_project_dir,
+    list_projects,
+    project_exists,
+    read_project_file,
+    unique_slug,
+)
 
 # Agent entry points
 from pm_agent import run_pm_agent
-from designer_agent import run_designer_agent
-from architect_agent import run_architect_agent
-from developer_agent import DOC_EXTS, run_developer_agent_detailed
-from gate import run_gate
-from fixer import run_fixer_agent
-from output_store import get_project_dir, list_projects, project_exists, read_project_file, unique_slug
 from qa_loop import run_qa_loop
-
 
 DEV_PASSES = max(1, int(os.getenv("DEVCANVAS_DEV_PASSES", "3")))
 
@@ -88,10 +94,12 @@ async def developer_node(state: DevCanvasState):
             print(f"  rejected {path}: {'; '.join(reasons)}")
     if result.status == "partial" and all(p.lower().endswith(DOC_EXTS) for p in result.missing):
         print(f"Only documentation is missing ({', '.join(result.missing)}); continuing.")
-        (project / ".developer_state.json").unlink(missing_ok=True)   # so --resume keeps later fixes
+        (project / ".developer_state.json").unlink(missing_ok=True)  # so --resume keeps later fixes
         return {"code_path": result.code_dir}
-    print("Stopping: the project is incomplete, so checking or fixing it would only waste tokens.\n"
-          f"Run again to retry only the missing files:  python graph_orchestrator.py --resume {slug}")
+    print(
+        "Stopping: the project is incomplete, so checking or fixing it would only waste tokens.\n"
+        f"Run again to retry only the missing files:  python graph_orchestrator.py --resume {slug}"
+    )
     return {"code_path": result.code_dir, "label": "failed", "qa_status": "not run"}
 
 
@@ -100,7 +108,7 @@ async def gate_node(state: DevCanvasState):
     report = await run_gate(state["project_slug"])
     print(report.summary())
     for step in report.first_failures():
-        out = step.output       # npm prints the real error first and pages of help last
+        out = step.output  # npm prints the real error first and pages of help last
         if len(out) > 3000:
             out = f"{out[:1500]}\n...\n{out[-1500:]}"
         print(f"\n--- {step.key}: {step.command}\n{out}")
@@ -114,7 +122,9 @@ async def fixer_node(state: DevCanvasState):
         code_path = await run_fixer_agent(state["project_slug"])
     except RuntimeError as e:
         print(f"Fixer could not repair the project: {e}")
-        print("QA was skipped because the gate does not pass. See fix_log.json in the project folder.")
+        print(
+            "QA was skipped because the gate does not pass. See fix_log.json in the project folder."
+        )
         return {"gate_passed": False, "label": "failed", "qa_status": "not run"}
     return {"gate_passed": True, "code_path": code_path}
 
@@ -160,10 +170,14 @@ app = workflow.compile()
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S")
-    logging.getLogger("devcanvas").setLevel(logging.INFO)    # show Fixer / QA progress
+    logging.basicConfig(
+        level=logging.WARNING, format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S"
+    )
+    logging.getLogger("devcanvas").setLevel(logging.INFO)  # show Fixer / QA progress
     parser = argparse.ArgumentParser(description="Run the DevCanvas pipeline.")
-    parser.add_argument("--resume", metavar="SLUG", help="continue an existing project, e.g. outbreak")
+    parser.add_argument(
+        "--resume", metavar="SLUG", help="continue an existing project, e.g. outbreak"
+    )
     parser.add_argument("--file", metavar="PATH", help="read the description from a text file")
     args = parser.parse_args()
 
@@ -171,10 +185,14 @@ if __name__ == "__main__":
     if args.resume:
         project_slug, description = args.resume, ""
         if not project_exists(project_slug):
-            sys.exit(f"No project named {project_slug!r}. Existing: {', '.join(list_projects()) or 'none'}")
+            sys.exit(
+                f"No project named {project_slug!r}. Existing: {', '.join(list_projects()) or 'none'}"
+            )
         if not _have(project_slug, "prd.md"):
             if not _have(project_slug, "description.txt"):
-                sys.exit("That project stopped before anything was saved; start it again without --resume.")
+                sys.exit(
+                    "That project stopped before anything was saved; start it again without --resume."
+                )
             description = read_project_file(project_slug, "description.txt")
     else:
         project_name = input("Project name (e.g. 'My App'): ")
@@ -202,8 +220,10 @@ if __name__ == "__main__":
         final_state = asyncio.run(app.ainvoke(initial_state))
     except Exception as e:
         logging.getLogger("devcanvas").debug("pipeline error", exc_info=True)
-        sys.exit(f"\nPipeline stopped: {e}\nFinished stages are kept. Continue with:  "
-                 f"python graph_orchestrator.py --resume {project_slug}")
+        sys.exit(
+            f"\nPipeline stopped: {e}\nFinished stages are kept. Continue with:  "
+            f"python graph_orchestrator.py --resume {project_slug}"
+        )
 
     print(f"\nPipeline finished: {final_state['label'].upper()} (QA: {final_state['qa_status']})")
     print(f"Code is in: {final_state['code_path']}")

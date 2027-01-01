@@ -6,6 +6,7 @@ so nothing can escape OUTPUT_DIR. Writes are atomic.
 
 Requires: pip install filelock
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -20,10 +21,12 @@ from typing import Optional
 from dotenv import load_dotenv
 from filelock import FileLock
 
-load_dotenv()   # before OUTPUT_DIR is read, so DEVCANVAS_OUTPUT_DIR in .env is honoured
+load_dotenv()  # before OUTPUT_DIR is read, so DEVCANVAS_OUTPUT_DIR in .env is honoured
 
 # Default keeps your existing location (next to this file). Override with DEVCANVAS_OUTPUT_DIR.
-OUTPUT_DIR: Path = Path(os.getenv("DEVCANVAS_OUTPUT_DIR") or (Path(__file__).parent / "output")).resolve()
+OUTPUT_DIR: Path = Path(
+    os.getenv("DEVCANVAS_OUTPUT_DIR") or (Path(__file__).parent / "output")
+).resolve()
 
 SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
 

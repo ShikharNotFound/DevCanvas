@@ -13,6 +13,7 @@ Environment
 DEVCANVAS_QA_UI           set to 0 to turn browser testing off          (default 1)
 DEVCANVAS_QA_PLAYWRIGHT   pip requirement used for Playwright           (default "playwright>=1.49")
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -28,7 +29,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
-from output_store import safe_join
 from gate import (
     INSTALL_TIMEOUT_S,
     GateError,
@@ -40,6 +40,7 @@ from gate import (
     run_process,
     trim_output,
 )
+from output_store import safe_join
 
 UI_ENABLED = os.getenv("DEVCANVAS_QA_UI", "1") != "0"
 PLAYWRIGHT_SPEC = os.getenv("DEVCANVAS_QA_PLAYWRIGHT", "playwright>=1.49")
@@ -114,7 +115,7 @@ Rules:
 """.strip()
 
 # Written by code, hashed into the manifest, never written by the model.
-UI_CONFTEST = f'''import os
+UI_CONFTEST = f"""import os
 from urllib.parse import urlsplit
 
 import pytest
@@ -148,7 +149,7 @@ def clean_db():
             for (name,) in con.execute(query).fetchall():
                 con.execute('DELETE FROM "' + name + '"')
         con.close()
-    
+
 
 
 @pytest.fixture
@@ -172,7 +173,7 @@ def page(browser):
     context.close()
     if errors:
         pytest.fail("{PAGE_ERROR_MARK}: uncaught JavaScript error: " + errors[0][:300])
-'''
+"""
 
 SNAPSHOT_SCRIPT = """
 import json, sys
@@ -226,7 +227,9 @@ def _npm_folder(cwd: Path, argv: list[str]) -> Path:
     return cwd
 
 
-def detect_frontend(code_dir: Path, commands: dict, backend_dir: Optional[Path]) -> tuple[Optional[UITarget], str]:
+def detect_frontend(
+    code_dir: Path, commands: dict, backend_dir: Optional[Path]
+) -> tuple[Optional[UITarget], str]:
     """-> (target, "") or (None, why the browser layer cannot run)."""
     cmd = commands.get("frontend_build")
     if not cmd:
@@ -245,7 +248,9 @@ def detect_frontend(code_dir: Path, commands: dict, backend_dir: Optional[Path])
         return None, "browser testing supports Vite frontends only"
     target = UITarget(cwd, _port_from(commands.get("frontend_run"), 5173), commands=commands)
     if backend_dir is not None:
-        m = re.search(r"\buvicorn\s+([A-Za-z_][\w.]*:[A-Za-z_]\w*)", commands.get("backend_run") or "")
+        m = re.search(
+            r"\buvicorn\s+([A-Za-z_][\w.]*:[A-Za-z_]\w*)", commands.get("backend_run") or ""
+        )
         if not m:
             return None, "the frontend needs the backend, but backend_run is not a uvicorn command"
         target.backend_dir, target.backend_app = backend_dir, m.group(1)
@@ -276,25 +281,35 @@ async def ensure_ui_deps(bindir: Path, cwd: Path, needs_backend: bool) -> None:
         code, out, timed_out = await run_process([py, *args], cwd, env, timeout)
         return (code == 0 and not timed_out), out
 
-    probe = ["-c", "from playwright.sync_api import sync_playwright\nimport pytest\n"
-                   "with sync_playwright() as p: p.chromium.launch().close()"]
+    probe = [
+        "-c",
+        "from playwright.sync_api import sync_playwright\nimport pytest\n"
+        "with sync_playwright() as p: p.chromium.launch().close()",
+    ]
     # Checked first: Playwright can already be present in a venv that has no uvicorn.
     if needs_backend and not (await run(["-c", "import uvicorn"], 60))[0]:
-        ok, out = await run(["-m", "pip", "install", "--disable-pip-version-check", "-q", "uvicorn"], INSTALL_TIMEOUT_S)
+        ok, out = await run(
+            ["-m", "pip", "install", "--disable-pip-version-check", "-q", "uvicorn"],
+            INSTALL_TIMEOUT_S,
+        )
         if not ok:
             raise UIError(f"could not install uvicorn: {trim_output(out)[-300:]}")
     if (await run(probe, 90))[0]:
         return
-    ok, out = await run(["-m", "pip", "install", "--disable-pip-version-check", "-q", "pytest", PLAYWRIGHT_SPEC],
-                        INSTALL_TIMEOUT_S)
+    ok, out = await run(
+        ["-m", "pip", "install", "--disable-pip-version-check", "-q", "pytest", PLAYWRIGHT_SPEC],
+        INSTALL_TIMEOUT_S,
+    )
     if not ok:
         raise UIError(f"could not install Playwright: {trim_output(out)[-300:]}")
     if (await run(probe, 90))[0]:
         return
     ok, out = await run(["-m", "playwright", "install", "chromium"], INSTALL_TIMEOUT_S)
     if not ok or not (await run(probe, 90))[0]:
-        raise UIError("Chromium is not available. Run `python -m playwright install --with-deps chromium`. "
-                      + trim_output(out)[-300:])
+        raise UIError(
+            "Chromium is not available. Run `python -m playwright install --with-deps chromium`. "
+            + trim_output(out)[-300:]
+        )
 
 
 def _port_open(port: int) -> bool:
@@ -305,16 +320,28 @@ def _port_open(port: int) -> bool:
         return False
 
 
-async def _start_server(argv: list[str], cwd: Path, env: dict[str, str], port: int, label: str, log_dir: Path):
+async def _start_server(
+    argv: list[str], cwd: Path, env: dict[str, str], port: int, label: str, log_dir: Path
+):
     if _port_open(port):
-        raise UIError(f"port {port} is already in use (needed for the {label}); stop that process and re-run")
+        raise UIError(
+            f"port {port} is already in use (needed for the {label}); stop that process and re-run"
+        )
     log_path = log_dir / f"{label}.log"
     kwargs: dict = (
-        {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+        {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+        if os.name == "nt"
+        else {"start_new_session": True}
     )
     with open(log_path, "wb") as out:
         proc = await asyncio.create_subprocess_exec(
-            *argv, cwd=str(cwd), env=env, stdin=asyncio.subprocess.DEVNULL, stdout=out, stderr=out, **kwargs
+            *argv,
+            cwd=str(cwd),
+            env=env,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=out,
+            stderr=out,
+            **kwargs,
         )
     loop = asyncio.get_running_loop()
     deadline = loop.time() + SERVER_START_TIMEOUT_S
@@ -343,7 +370,9 @@ async def serve(target: UITarget, code_dir: Path, bindir: Path):
     npx = resolve_program("npx", env)
     if not npx:
         raise UIError("npx was not found on PATH")
-    code, out, timed_out = await run_process([npx, "--no-install", "vite", "build"], target.frontend_dir, env, 300)
+    code, out, timed_out = await run_process(
+        [npx, "--no-install", "vite", "build"], target.frontend_dir, env, 300
+    )
     if timed_out or code != 0:
         raise UIError(f"vite build failed: {trim_output(out)[-500:]}")
 
@@ -357,17 +386,33 @@ async def serve(target: UITarget, code_dir: Path, bindir: Path):
                     if re.search(r"(?i)secret|key", name):
                         overrides[name] = secrets.token_urlsafe(32)
                 if example.get("DATABASE_URL", "sqlite").startswith("sqlite"):
-                    driver = example.get("DATABASE_URL", "sqlite:").split(":", 1)[0]   # keeps sqlite+aiosqlite
+                    driver = example.get("DATABASE_URL", "sqlite:").split(":", 1)[
+                        0
+                    ]  # keeps sqlite+aiosqlite
                     overrides["DATABASE_URL"] = f"{driver}:///{Path(tmp, 'qa.db').as_posix()}"
                     os.environ["QA_DB_PATH"] = str(Path(tmp, "qa.db"))
                 benv = build_env(bindir, overrides)
                 py = resolve_program("python", benv)
                 argv = [py, "-m", "uvicorn", target.backend_app, "--port", str(target.backend_port)]
-                procs.append(await _start_server(argv, target.backend_dir, benv, target.backend_port,
-                                                 "backend", Path(tmp)))
-            argv = [npx, "--no-install", "vite", "preview", "--port", str(target.frontend_port), "--strictPort"]
-            procs.append(await _start_server(argv, target.frontend_dir, env, target.frontend_port,
-                                             "frontend", Path(tmp)))
+                procs.append(
+                    await _start_server(
+                        argv, target.backend_dir, benv, target.backend_port, "backend", Path(tmp)
+                    )
+                )
+            argv = [
+                npx,
+                "--no-install",
+                "vite",
+                "preview",
+                "--port",
+                str(target.frontend_port),
+                "--strictPort",
+            ]
+            procs.append(
+                await _start_server(
+                    argv, target.frontend_dir, env, target.frontend_port, "frontend", Path(tmp)
+                )
+            )
             yield f"http://localhost:{target.frontend_port}"
         finally:
 

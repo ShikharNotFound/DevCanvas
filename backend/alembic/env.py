@@ -1,16 +1,15 @@
 import asyncio
 from logging.config import fileConfig
 
-from alembic import context
-from sqlalchemy import pool
-from sqlalchemy.ext.asyncio import create_async_engine
-
-from app.config import settings
-from app.db import Base
+import app.models.project  # noqa: F401
 
 # Import every model so Base.metadata knows about its tables
-import app.models.user      # noqa: F401
-import app.models.project   # noqa: F401
+import app.models.user  # noqa: F401
+from alembic import context
+from app.config import settings
+from app.db import Base
+from sqlalchemy import pool
+from sqlalchemy.ext.asyncio import create_async_engine
 
 config = context.config
 

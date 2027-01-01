@@ -1,17 +1,24 @@
 """Runs the CLI pipeline for web projects. Assumes a single API process."""
-import asyncio, os, shutil, signal, subprocess, sys, tempfile, zipfile
+
+import asyncio
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import zipfile
 from pathlib import Path
 from uuid import UUID
-
-from sqlalchemy import update
 
 from app.config import settings
 from app.db import async_session
 from app.models.project import Project, ProjectStatus
+from sqlalchemy import update
 
 AGENTS = Path(__file__).resolve().parents[2] / "Agents"
 OUTPUT = Path(os.getenv("DEVCANVAS_OUTPUT_DIR") or AGENTS / "output").resolve()
-_slot = asyncio.Semaphore(1)          # one generation at a time; others wait
+_slot = asyncio.Semaphore(1)  # one generation at a time; others wait
 _tasks: set[asyncio.Task] = set()
 _procs: set[subprocess.Popen] = set()
 _SKIP = {"node_modules", ".venv", "__pycache__", ".env"}
@@ -41,8 +48,13 @@ def _run(name: str, description: str) -> bool:
         # Popen in a worker thread works on every event loop, including Windows.
         proc = subprocess.Popen(
             [sys.executable, "-u", "graph_orchestrator.py", "--resume", name],
-            cwd=AGENTS, env=env, stdin=subprocess.DEVNULL, stdout=out,
-            stderr=subprocess.STDOUT, start_new_session=os.name != "nt")
+            cwd=AGENTS,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            start_new_session=os.name != "nt",
+        )
         _procs.add(proc)
         try:
             code = proc.wait(timeout=settings.GENERATION_TIMEOUT)
@@ -80,8 +92,11 @@ def start(project_id: UUID, description: str) -> None:
 async def recover() -> None:
     """Runs cannot survive a restart, so don't leave them stuck as 'generating'."""
     async with async_session() as db:
-        await db.execute(update(Project).where(Project.status == ProjectStatus.generating)
-                         .values(status=ProjectStatus.failed))
+        await db.execute(
+            update(Project)
+            .where(Project.status == ProjectStatus.generating)
+            .values(status=ProjectStatus.failed)
+        )
         await db.commit()
 
 

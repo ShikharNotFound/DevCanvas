@@ -1,23 +1,22 @@
 import asyncio
 
+from app.db import get_db
+from app.models.user import User as UserModel  # SQLAlchemy model
+from app.schemas.auth import Token, User, UserCreate, UserLogin  # Pydantic schemas
+from app.utils.deps import get_current_active_user
+from app.utils.security import (
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+    get_password_hash,
+    verify_password,
+)
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.db import get_db
-from app.models.user import User as UserModel                    # SQLAlchemy model
-from app.schemas.auth import UserCreate, UserLogin, Token, User  # Pydantic schemas
-from app.utils.deps import get_current_active_user
-from app.utils.security import (
-    get_password_hash,
-    verify_password,
-    create_access_token,
-    create_refresh_token,
-    decode_token,
-)
 
 router = APIRouter()
 
@@ -79,7 +78,7 @@ async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(status_code=400, detail="Email already registered")
+        raise HTTPException(status_code=400, detail="Email already registered") from None
 
     await db.refresh(user)
     return build_token_response(user.email)

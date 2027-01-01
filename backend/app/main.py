@@ -1,11 +1,12 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
 from app import runner
 from app.api import auth, projects
 from app.config import settings
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -19,7 +20,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="DevCanvas API", lifespan=lifespan)
 
-#middleware
+# middleware
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()],
@@ -27,7 +28,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 
 
 app.include_router(auth.router, prefix="/auth", tags=["auth"])

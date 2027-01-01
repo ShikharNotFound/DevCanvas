@@ -1,4 +1,5 @@
 """Offline regression tests (no API key):  python -m pytest Agents/tests -q"""
+
 import asyncio
 import sys
 from pathlib import Path
@@ -44,7 +45,10 @@ def test_npm_ci_is_replaced_even_with_a_lockfile(tmp_path):
 def test_restarted_line_and_reopened_fence_are_not_duplicated():
     from llm import _join
 
-    assert _join("a = 1\nconst total = su", "const total = sum(x)\n") == "a = 1\nconst total = sum(x)\n"
+    assert (
+        _join("a = 1\nconst total = su", "const total = sum(x)\n")
+        == "a = 1\nconst total = sum(x)\n"
+    )
     assert _join("a = 1\n", "```python\nb = 2\n```") == "a = 1\nb = 2"
 
 
@@ -68,14 +72,16 @@ def test_truncated_reply_is_stitched_together():
         return next(parts)
 
     res = asyncio.run(finish_truncated(ask, "task", LLMResult(whole[:2000], truncated=True)))
-    assert res.text == whole and not res.truncated      # second reply repeated 100 chars
+    assert res.text == whole and not res.truncated  # second reply repeated 100 chars
 
 
 def test_endless_reply_stays_truncated():
     async def ask(prompt):
         return LLMResult("more\n", truncated=True)
 
-    assert asyncio.run(finish_truncated(ask, "t", LLMResult("a", truncated=True), rounds=3)).truncated
+    assert asyncio.run(
+        finish_truncated(ask, "t", LLMResult("a", truncated=True), rounds=3)
+    ).truncated
 
 
 class CutOffLLM:
@@ -122,10 +128,16 @@ def test_resume_rebuilds_files_that_depend_on_a_regenerated_one(monkeypatch, tmp
     monkeypatch.setattr(developer_agent, "get_project_dir", lambda slug: tmp_path)
     agent = developer_agent.DeveloperAgent("test-resume", auto_approve=True)
     P, R = developer_agent.PlannedFile, developer_agent.FileResult
-    agent.plan = developer_agent.Plan(files=[
-        P(path="crud.py"), P(path="main.py", depends_on=["crud.py"]), P(path="other.py"),
-    ])
-    agent.results = {p: R(path=p, content="x = 1") for p in ("main.py", "other.py")}   # crud.py was blocked
+    agent.plan = developer_agent.Plan(
+        files=[
+            P(path="crud.py"),
+            P(path="main.py", depends_on=["crud.py"]),
+            P(path="other.py"),
+        ]
+    )
+    agent.results = {
+        p: R(path=p, content="x = 1") for p in ("main.py", "other.py")
+    }  # crud.py was blocked
     made = []
 
     async def generate(target, note="", previous=""):

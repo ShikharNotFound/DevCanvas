@@ -40,7 +40,8 @@ def app_module(db_url):
 
     # Create tables once per session.
     import asyncio
-    from app.db import engine, Base
+
+    from app.db import Base, engine
 
     async def _create():
         async with engine.begin() as conn:
@@ -52,7 +53,6 @@ def app_module(db_url):
 
 @pytest.fixture()
 def client(app_module):
-    from fastapi.testclient import TestClient
 
     # A new TestClient enters/exits the lifespan per test, which keeps state clean.
     with TestClient(app_module.app) as c:
@@ -62,7 +62,6 @@ def client(app_module):
 @pytest.fixture()
 def db_session(app_module):
     """Async session bound to the same engine the app uses."""
-    import asyncio
 
     from app.db import async_session
 
@@ -173,6 +172,7 @@ def test_access_token_is_rejected_where_refresh_required(client):
 
 def test_refresh_returns_new_pair(client):
     import time
+
     body = _create_user(client, email="rt2@example.com")
     time.sleep(1.1)
     r = client.post("/auth/refresh", json={"refresh_token": body["refresh_token"]})
@@ -197,7 +197,12 @@ def test_tampered_access_token_is_rejected(client):
 
 def test_refresh_token_cannot_be_used_as_access_token(client):
     _create_user(client, email="wrongtype@example.com")
-    r = client.get("/auth/me", headers={"Authorization": f"Bearer {_auth(client, email='wrongtype@example.com')['Authorization'].split('Bearer ')[1]}"})
+    r = client.get(
+        "/auth/me",
+        headers={
+            "Authorization": f"Bearer {_auth(client, email='wrongtype@example.com')['Authorization'].split('Bearer ')[1]}"
+        },
+    )
     assert r.status_code == 200
 
 
@@ -243,7 +248,9 @@ def test_create_and_list_project(client):
 def test_project_is_scoped_to_owner(client):
     _auth(client, email="owner@example.com")
     created = client.post(
-        "/projects", json={"name": "Private", "description": "secret"}, headers=_auth(client, email="owner@example.com")
+        "/projects",
+        json={"name": "Private", "description": "secret"},
+        headers=_auth(client, email="owner@example.com"),
     ).json()
 
     # A different user must not see or read it.
@@ -263,7 +270,10 @@ def test_project_id_must_be_uuid(client):
 
 def test_project_name_is_required_and_bounded(client):
     h = _auth(client, email="validate@example.com")
-    assert client.post("/projects", json={"name": "", "description": "d"}, headers=h).status_code == 422
+    assert (
+        client.post("/projects", json={"name": "", "description": "d"}, headers=h).status_code
+        == 422
+    )
     assert (
         client.post(
             "/projects",
@@ -302,9 +312,13 @@ def test_generate_sets_status_then_fails_cleanly_when_disabled(client):
 def test_cannot_generate_unowned_project(client):
     _auth(client, email="gen_owner@example.com")
     created = client.post(
-        "/projects", json={"name": "Gen", "description": "d"}, headers=_auth(client, email="gen_owner@example.com")
+        "/projects",
+        json={"name": "Gen", "description": "d"},
+        headers=_auth(client, email="gen_owner@example.com"),
     ).json()
-    r = client.post(f"/projects/{created['id']}/generate", headers=_auth(client, email="gen_other@example.com"))
+    r = client.post(
+        f"/projects/{created['id']}/generate", headers=_auth(client, email="gen_other@example.com")
+    )
     assert r.status_code == 404
 
 

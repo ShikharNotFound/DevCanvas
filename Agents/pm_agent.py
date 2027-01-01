@@ -3,15 +3,14 @@ import os
 import re
 
 from dotenv import load_dotenv
-
 from llm import LLMError, get_llm, with_retry
 from output_store import save_text
 
 load_dotenv()
 
 MAX_DESCRIPTION_CHARS = 8_000
-MAX_PRD_CHARS = 20_000        # above this the Architect has to compress the PRD
-HARD_PRD_CHARS = 30_000       # above this the PRD is runaway output and is never saved as prd.md
+MAX_PRD_CHARS = 20_000  # above this the Architect has to compress the PRD
+HARD_PRD_CHARS = 30_000  # above this the PRD is runaway output and is never saved as prd.md
 PM_MAX_TOKENS = int(os.getenv("PM_MAX_TOKENS") or "6000")
 MAX_PRD_ATTEMPTS = 7
 
@@ -101,17 +100,17 @@ def _clean_prd(text: str) -> str:
     text = (text or "").replace("\r\n", "\n")
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S | re.I).strip()
     start = re.search(r"^# Product Requirements Document", text, re.M)
-    preamble = text[:start.start()] if start else ""
+    preamble = text[: start.start()] if start else ""
     fenced = text.startswith("```") or bool(re.search(r"```(?:markdown|md)?[ \t]*\n\s*$", preamble))
     if start:
-        text = text[start.start():]
+        text = text[start.start() :]
     elif fenced:
         text = text.split("\n", 1)[-1]
     if fenced:
         # Drop the closing fence of the wrapper, plus any remarks after it.
         close = list(re.finditer(r"^```[ \t]*$", text, re.M))
         if close:
-            text = text[:close[-1].start()]
+            text = text[: close[-1].start()]
     return text.strip()
 
 
@@ -135,7 +134,9 @@ def validate_prd(prd: str, description: str = "") -> tuple[list[str], list[str]]
         errors.append("Missing headings: " + "; ".join(missing))
     if repeated:
         errors.append("Repeated headings (write each section once): " + "; ".join(repeated))
-    empty = [h for i, h in enumerate(REQUIRED_HEADINGS, 1) if counts[h] and not _section(prd, i).strip()]
+    empty = [
+        h for i, h in enumerate(REQUIRED_HEADINGS, 1) if counts[h] and not _section(prd, i).strip()
+    ]
     if empty:
         errors.append("Empty sections: " + "; ".join(empty))
     if len(set(re.findall(r"\bFR-\d{2,}\b", _section(prd, 6)))) < 3:
@@ -144,12 +145,21 @@ def validate_prd(prd: str, description: str = "") -> tuple[list[str], list[str]]
         errors.append("Section 4 has no P0 (must-have) feature.")
 
     leaks: list[str] = []
-    for n, name in ((2, "Goals"), (6, "Functional Requirements"), (7, "Non-Functional Requirements")):
+    for n, name in (
+        (2, "Goals"),
+        (6, "Functional Requirements"),
+        (7, "Non-Functional Requirements"),
+    ):
         # A term the user asked for ("a backup tool") is a feature, not a leak.
-        hits = sorted({
-            m.group(0).lower() for m in OUT_OF_SCOPE_RE.finditer(_section(prd, n))
-            if not re.search(rf"(?<!\w){re.escape(m.group(0).rstrip('sS'))}s?(?!\w)", description, re.I)
-        })
+        hits = sorted(
+            {
+                m.group(0).lower()
+                for m in OUT_OF_SCOPE_RE.finditer(_section(prd, n))
+                if not re.search(
+                    rf"(?<!\w){re.escape(m.group(0).rstrip('sS'))}s?(?!\w)", description, re.I
+                )
+            }
+        )
         if hits:
             leaks.append(f"{name}: {', '.join(hits)}")
     if leaks:
@@ -159,7 +169,9 @@ def validate_prd(prd: str, description: str = "") -> tuple[list[str], list[str]]
         )
 
     if len(prd) > MAX_PRD_CHARS:
-        problem = f"The PRD is {len(prd)} characters; keep it under {MAX_PRD_CHARS} (about 1500 words)."
+        problem = (
+            f"The PRD is {len(prd)} characters; keep it under {MAX_PRD_CHARS} (about 1500 words)."
+        )
         (errors if len(prd) > HARD_PRD_CHARS else warnings).append(problem)
     return errors, warnings
 
@@ -178,7 +190,7 @@ def _check_description(description: str) -> str:
 
 async def call_llm(system_prompt: str, user_prompt: str):
     """One generation. Returns an LLMResult so truncation is visible."""
-    llm = get_llm("pm")   # not cached: see the note in llm.get_llm about event loops
+    llm = get_llm("pm")  # not cached: see the note in llm.get_llm about event loops
     return await llm.generate(
         system=system_prompt,
         user=user_prompt,
@@ -198,17 +210,17 @@ async def run_pm_agent(project_slug: str, project_description: str) -> str:
     base_msg = f"<PROJECT_DESCRIPTION>\n{safe}\n</PROJECT_DESCRIPTION>"
     user_msg = base_msg
 
-    best: tuple[str, list[str]] | None = None   # best usable draft so far: (prd, warnings)
+    best: tuple[str, list[str]] | None = None  # best usable draft so far: (prd, warnings)
     last_draft = ""
     last_problems: list[str] = []
 
     for attempt in range(1, MAX_PRD_ATTEMPTS + 1):
         print(f"[PM Agent] Calling LLM (attempt {attempt}/{MAX_PRD_ATTEMPTS})...")
         try:
-            res = await with_retry(lambda: call_llm(PM_SYSTEM_PROMPT, user_msg))
+            res = await with_retry(lambda msg=user_msg: call_llm(PM_SYSTEM_PROMPT, msg))
         except LLMError as e:
             if not e.retryable:
-                raise                       # bad key, unknown model, etc.: retrying cannot help
+                raise  # bad key, unknown model, etc.: retrying cannot help
             last_problems = [f"LLM request failed: {e}"]
             print(f"[PM Agent] {last_problems[0]}")
             continue
@@ -220,7 +232,9 @@ async def run_pm_agent(project_slug: str, project_description: str) -> str:
         print(f"[PM Agent] Received {len(prd)} characters. Usage: {res.usage}")
 
         # Fewer warnings wins; on a tie, the shorter draft wins.
-        if not errors and (best is None or (len(warnings), len(prd)) < (len(best[1]), len(best[0]))):
+        if not errors and (
+            best is None or (len(warnings), len(prd)) < (len(best[1]), len(best[0]))
+        ):
             best = (prd, warnings)
         if not errors and not warnings:
             break
@@ -229,7 +243,7 @@ async def run_pm_agent(project_slug: str, project_description: str) -> str:
         save_text(project_slug, f"prd.attempt{attempt}.md", prd)
         for p in last_problems:
             print(f"[PM Agent] PRD problem: {p}")
-        user_msg = (                        # rebuilt each time, so old feedback does not pile up
+        user_msg = (  # rebuilt each time, so old feedback does not pile up
             f"{base_msg}\n\nYour previous PRD was rejected for these reasons:\n"
             + "\n".join(f"- {p}" for p in last_problems)
             + "\n\nWrite the complete PRD again, following the required structure and rules exactly."

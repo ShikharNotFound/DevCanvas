@@ -1,4 +1,5 @@
 """Offline regression tests (no model, no network):  cd Agents && python -m pytest tests -q"""
+
 import sys
 from pathlib import Path
 
@@ -19,7 +20,9 @@ def test_todo_and_game_rules_are_not_misread():
     assert dev.PLACEHOLDER_RE.search("# TODO: finish")
     prd = "## 6. Functional Requirements\n- FR-01: A cure saves people within 3 cells.\n"
     assert qa_agent.parse_requirements(prd)[0].testable
-    _, warnings = pm_agent.validate_prd("## 6. Functional Requirements\n- backups\n", "a backup manager")
+    _, warnings = pm_agent.validate_prd(
+        "## 6. Functional Requirements\n- backups\n", "a backup manager"
+    )
     assert not warnings
 
 
@@ -27,7 +30,9 @@ def test_interfaces_keep_fields():
     big = "# pad\n" * 900
     py = dev.extract_interface("m.py", big + "class G(Base):\n    turn: int = 0\n")
     assert "class G(Base)" in py and "turn: int = 0" in py
-    ts = dev.extract_interface("t.ts", "// pad\n" * 900 + "export interface G {\n  turn: number;\n}\n")
+    ts = dev.extract_interface(
+        "t.ts", "// pad\n" * 900 + "export interface G {\n  turn: number;\n}\n"
+    )
     assert "turn: number" in ts
 
 
@@ -50,8 +55,13 @@ def test_unrunnable_sdd_commands_are_rejected():
 
 def test_provider_settings_are_relaxed():
     kwargs = {"max_tokens": 32000, "temperature": 0.2, "response_format": {}}
-    assert llm._relax(kwargs, "max_tokens is too large", "max_tokens") and kwargs["max_tokens"] == 16000
-    assert llm._relax(kwargs, "temperature unsupported", "max_tokens") and "temperature" not in kwargs
+    assert (
+        llm._relax(kwargs, "max_tokens is too large", "max_tokens")
+        and kwargs["max_tokens"] == 16000
+    )
+    assert (
+        llm._relax(kwargs, "temperature unsupported", "max_tokens") and "temperature" not in kwargs
+    )
     assert llm._relax(kwargs, "bad request", "max_tokens") and "response_format" not in kwargs
     assert not llm._relax(kwargs, "bad request", "max_tokens")
 

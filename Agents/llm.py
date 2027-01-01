@@ -18,6 +18,7 @@ LLM_REASONING_EFFORT               low | medium | high, for reasoning models tha
 
 Verify the default model names below against your provider's current model list.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -35,9 +36,13 @@ DEFAULT_TIMEOUT = float(os.getenv("LLM_TIMEOUT", "600"))
 DEFAULT_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "8192"))
 SDK_MAX_RETRIES = int(os.getenv("LLM_SDK_RETRIES", "2"))
 
-LLM_ATTEMPTS = max(1, int(os.getenv("DEVCANVAS_LLM_ATTEMPTS", "5")))   # tries per request, all agents
+LLM_ATTEMPTS = max(
+    1, int(os.getenv("DEVCANVAS_LLM_ATTEMPTS", "5"))
+)  # tries per request, all agents
 
-JSON_HINT = "\n\nRespond with a single valid JSON object and nothing else (no prose, no markdown fences)."
+JSON_HINT = (
+    "\n\nRespond with a single valid JSON object and nothing else (no prose, no markdown fences)."
+)
 
 
 # ── Errors & results ─────────────────────────────────────────────────────────
@@ -52,8 +57,8 @@ class LLMError(Exception):
 @dataclass
 class LLMResult:
     text: str
-    truncated: bool = False                       # True if the model hit the output-token limit
-    usage: dict = field(default_factory=dict)     # {"input_tokens": int, "output_tokens": int}
+    truncated: bool = False  # True if the model hit the output-token limit
+    usage: dict = field(default_factory=dict)  # {"input_tokens": int, "output_tokens": int}
 
     @property
     def total_tokens(self) -> int:
@@ -88,7 +93,7 @@ async def with_retry(call):
             if not e.retryable or attempt == LLM_ATTEMPTS:
                 raise
             print(f"LLM request failed ({e}). Retry {attempt}/{LLM_ATTEMPTS - 1}...")
-            await asyncio.sleep(min(30, 2 ** attempt))
+            await asyncio.sleep(min(30, 2**attempt))
 
 
 # ── Replies cut off at the output limit ───────────────────────────────────────
@@ -101,16 +106,20 @@ def _join(head: str, tail: str) -> str:
     # A continuation re-opened in a fence, unless the reply itself contains fences (Markdown files).
     if tail.lstrip().startswith("```") and (head.lstrip().startswith("```") or "```" not in head):
         tail = tail.lstrip().split("\n", 1)[-1].rstrip().removesuffix("```").removesuffix("\n")
-    for n in range(min(len(head), len(tail), _TAIL_CHARS), 19, -1):   # under 20 chars may be a real repeat
+    for n in range(
+        min(len(head), len(tail), _TAIL_CHARS), 19, -1
+    ):  # under 20 chars may be a real repeat
         if head.endswith(tail[:n]):
             return head + tail[n:]
-    line = head.rsplit("\n", 1)[-1]             # models often restart the line that was cut
+    line = head.rsplit("\n", 1)[-1]  # models often restart the line that was cut
     if len(line.strip()) >= 4 and tail.startswith(line):
-        return head + tail[len(line):]
+        return head + tail[len(line) :]
     return head + tail
 
 
-async def finish_truncated(ask, user: str, first: LLMResult, rounds: int = CONTINUE_ROUNDS) -> LLMResult:
+async def finish_truncated(
+    ask, user: str, first: LLMResult, rounds: int = CONTINUE_ROUNDS
+) -> LLMResult:
     """
     Ask the model to carry on where it stopped until the reply is complete.
     `ask(prompt)` must make a plain-text (not JSON mode) request with the same system prompt.
@@ -137,7 +146,9 @@ def _relax(kwargs: dict, error: str, token_param: str) -> bool:
         return True
     if "temperature" in error and kwargs.pop("temperature", None) is not None:
         return True
-    if re.search(r"max_(?:completion_|output_)?tokens|context.length|maximum context|too large", error):
+    if re.search(
+        r"max_(?:completion_|output_)?tokens|context.length|maximum context|too large", error
+    ):
         current = kwargs.get(token_param, 0)
         if current > 1024:
             kwargs[token_param] = max(1024, current // 2)
@@ -158,8 +169,7 @@ class LLMClient(ABC):
         temperature: Optional[float] = 0.2,
         json_mode: bool = False,
         max_tokens: Optional[int] = None,
-    ) -> LLMResult:
-        ...
+    ) -> LLMResult: ...
 
     async def complete(
         self,
@@ -188,7 +198,9 @@ class OpenAICompatibleClient(LLMClient):
         self.model = model
         self._token_param = token_param  # newer OpenAI models want "max_completion_tokens"
 
-    async def generate(self, system, user, temperature=0.2, json_mode=False, max_tokens=None) -> LLMResult:
+    async def generate(
+        self, system, user, temperature=0.2, json_mode=False, max_tokens=None
+    ) -> LLMResult:
         sys_msg = system + (JSON_HINT if json_mode else "")
         kwargs: dict = {
             "model": self.model,
@@ -212,7 +224,9 @@ class OpenAICompatibleClient(LLMClient):
                 resp = await self._client.chat.completions.create(**kwargs)
                 break
             except Exception as exc:
-                if getattr(exc, "status_code", None) not in (400, 413) or not _relax(kwargs, str(exc), self._token_param):
+                if getattr(exc, "status_code", None) not in (400, 413) or not _relax(
+                    kwargs, str(exc), self._token_param
+                ):
                     raise _classify(exc) from exc
         else:
             raise LLMError("the provider kept rejecting the request settings")
@@ -238,11 +252,15 @@ class AnthropicClient(LLMClient):
     def __init__(self, api_key: str, model: str, max_tokens: int = DEFAULT_MAX_TOKENS):
         from anthropic import AsyncAnthropic
 
-        self._client = AsyncAnthropic(api_key=api_key, timeout=DEFAULT_TIMEOUT, max_retries=SDK_MAX_RETRIES)
+        self._client = AsyncAnthropic(
+            api_key=api_key, timeout=DEFAULT_TIMEOUT, max_retries=SDK_MAX_RETRIES
+        )
         self.model = model
         self._max_tokens = max_tokens
 
-    async def generate(self, system, user, temperature=0.2, json_mode=False, max_tokens=None) -> LLMResult:
+    async def generate(
+        self, system, user, temperature=0.2, json_mode=False, max_tokens=None
+    ) -> LLMResult:
         kwargs: dict = {
             "model": self.model,
             "system": system + (JSON_HINT if json_mode else ""),
@@ -260,7 +278,11 @@ class AnthropicClient(LLMClient):
                 break
             except Exception as exc:
                 status = getattr(exc, "status_code", None)
-                if status == 400 and "temperature" in str(exc).lower() and kwargs.pop("temperature", None) is not None:
+                if (
+                    status == 400
+                    and "temperature" in str(exc).lower()
+                    and kwargs.pop("temperature", None) is not None
+                ):
                     continue
                 raise _classify(exc) from exc
         else:
@@ -285,7 +307,9 @@ class EchoClient(LLMClient):
 
     model = "echo"
 
-    async def generate(self, system, user, temperature=0.2, json_mode=False, max_tokens=None) -> LLMResult:
+    async def generate(
+        self, system, user, temperature=0.2, json_mode=False, max_tokens=None
+    ) -> LLMResult:
         if json_mode:
             text = (
                 '{"files": ['
@@ -311,14 +335,19 @@ class EchoClient(LLMClient):
             body = "API_KEY=your-api-key-here\n"
         else:
             body = f"# Echo output for {path}\n"
-        return LLMResult(text=body, usage={"input_tokens": len(user) // 4, "output_tokens": len(body) // 4})
+        return LLMResult(
+            text=body, usage={"input_tokens": len(user) // 4, "output_tokens": len(body) // 4}
+        )
 
 
 # ── Factory ──────────────────────────────────────────────────────────────────
 def _groq(model):
     return OpenAICompatibleClient(
-        "https://api.groq.com/openai/v1", _require_env("GROQ_API_KEY"), model or "openai/gpt-oss-120b"
+        "https://api.groq.com/openai/v1",
+        _require_env("GROQ_API_KEY"),
+        model or "openai/gpt-oss-120b",
     )
+
 
 def _nvidia(model):
     return OpenAICompatibleClient(
@@ -335,9 +364,12 @@ def _freellmapi(model):
         model or "auto",
     )
 
+
 def _openai(model):
     return OpenAICompatibleClient(
-        "https://api.openai.com/v1", _require_env("OPENAI_API_KEY"), model or "gpt-4o-mini",
+        "https://api.openai.com/v1",
+        _require_env("OPENAI_API_KEY"),
+        model or "gpt-4o-mini",
         token_param="max_completion_tokens",
     )
 
@@ -355,7 +387,9 @@ def _gemini(model):
 
 
 def _ollama(model):
-    return OpenAICompatibleClient("http://localhost:11434/v1", "ollama", model or "qwen2.5-coder:7b")
+    return OpenAICompatibleClient(
+        "http://localhost:11434/v1", "ollama", model or "qwen2.5-coder:7b"
+    )
 
 
 def _echo(model):
@@ -370,7 +404,7 @@ _PROVIDERS: dict[str, Callable[[Optional[str]], LLMClient]] = {
     "ollama": _ollama,
     "echo": _echo,
     "nvidia": _nvidia,
-    "freellmapi":_freellmapi,
+    "freellmapi": _freellmapi,
 }
 
 
@@ -381,12 +415,16 @@ def get_llm(role: str = "default") -> LLMClient:
     'Event loop is closed'. Env changes are also picked up immediately.
     """
     role_key = role.upper()
-    provider = (os.getenv(f"{role_key}_PROVIDER") or os.getenv("LLM_PROVIDER") or "groq").strip().lower()
+    provider = (
+        (os.getenv(f"{role_key}_PROVIDER") or os.getenv("LLM_PROVIDER") or "groq").strip().lower()
+    )
     model = (os.getenv(f"{role_key}_MODEL") or os.getenv("LLM_MODEL") or "").strip() or None
 
     factory = _PROVIDERS.get(provider)
     if factory is None:
-        raise ValueError(f"Unknown provider {provider!r}. Supported: {', '.join(sorted(_PROVIDERS))}.")
+        raise ValueError(
+            f"Unknown provider {provider!r}. Supported: {', '.join(sorted(_PROVIDERS))}."
+        )
     return factory(model)
 
 

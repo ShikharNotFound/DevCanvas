@@ -7,20 +7,20 @@ design_block(). The step is optional: if it fails, the pipeline carries on witho
 DEVCANVAS_DESIGNER=0     turns it off
 DESIGNER_PROVIDER/MODEL  use a different model for design (falls back to LLM_PROVIDER/MODEL)
 """
+
 import asyncio
 import os
 import random
 import re
 
 from dotenv import load_dotenv
-
 from llm import LLMError, get_llm
 from output_store import get_project_dir, list_projects, read_project_file, save_text
 
 load_dotenv()
 
 DESIGN_FILE = "design.md"
-MAX_DESIGN_CHARS = 7_000   # it is sent with every Developer request, so keep it small
+MAX_DESIGN_CHARS = 7_000  # it is sent with every Developer request, so keep it small
 MAX_ATTEMPTS = max(1, int(os.getenv("DEVCANVAS_LLM_ATTEMPTS", "5")))
 MAX_TOKENS = int(os.getenv("DESIGNER_MAX_TOKENS", "8000"))
 NO_UI = "NO_UI"
@@ -119,7 +119,7 @@ async def _generate(llm, user: str):
         except LLMError as e:
             if not e.retryable or attempt == MAX_ATTEMPTS:
                 raise
-            delay = min(30.0, 2.0 ** attempt) + random.random()
+            delay = min(30.0, 2.0**attempt) + random.random()
             print(f"[Designer Agent] {e} - retry {attempt}/{MAX_ATTEMPTS - 1} in {delay:.0f}s")
             await asyncio.sleep(delay)
 
@@ -142,7 +142,7 @@ async def run_designer_agent(project_slug: str) -> str:
                 print("[Designer Agent] No user interface; skipping design")
                 return ""
             start = text.find("# Design Document")
-            text = text[max(start, 0):].removesuffix("```").strip()
+            text = text[max(start, 0) :].removesuffix("```").strip()
 
             problems = []
             if res.truncated:
@@ -161,7 +161,11 @@ async def run_designer_agent(project_slug: str) -> str:
                 path = save_text(project_slug, DESIGN_FILE, _fit(text))
                 print(f"[Designer Agent] Trimmed design saved to: {path}")
                 return str(path)
-            feedback = "\n\nYour previous design was rejected: " + "; ".join(problems) + ". Write it again."
+            feedback = (
+                "\n\nYour previous design was rejected: "
+                + "; ".join(problems)
+                + ". Write it again."
+            )
         print("[Designer Agent] No valid design; continuing without one")
     except Exception as e:  # design is optional and must never stop the pipeline
         print(f"[Designer Agent] Failed ({e}); continuing without a design")

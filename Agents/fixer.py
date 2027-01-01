@@ -32,6 +32,7 @@ The Fixer uses role "fixer", so FIXER_PROVIDER / FIXER_MODEL override the defaul
 (see llm.get_llm for details). Code-reasoning is the hardest job in the pipeline; if the default model
 is weak, route the Fixer to a stronger one.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -46,8 +47,6 @@ from dataclasses import asdict, dataclass, field
 from pathlib import PurePosixPath
 from typing import Optional
 
-from filelock import Timeout as LockTimeout
-
 from developer_agent import (
     extract_json,
     normalize_path,
@@ -56,8 +55,9 @@ from developer_agent import (
     strip_fences,
     wrap_untrusted,
 )
+from filelock import Timeout as LockTimeout
 from gate import GateReport, StepResult, run_gate
-from llm import finish_truncated, LLMError, get_llm, LLM_ATTEMPTS
+from llm import LLM_ATTEMPTS, LLMError, finish_truncated, get_llm
 from output_store import get_project_dir, project_lock, read_project_file, safe_write_text
 
 log = logging.getLogger("devcanvas.fixer")
@@ -79,20 +79,55 @@ FIX_MAX_TOKENS = _env_int("DEVCANVAS_FIX_MAX_TOKENS", 12_000)
 MAX_FILE_CONTEXT_BYTES = 40_000
 
 SKIP_DIRS = {
-    "node_modules", ".git", "dist", "build", "__pycache__", ".venv", "venv",
-    ".pytest_cache", "coverage", ".gate_venv",
+    "node_modules",
+    ".git",
+    "dist",
+    "build",
+    "__pycache__",
+    ".venv",
+    "venv",
+    ".pytest_cache",
+    "coverage",
+    ".gate_venv",
 }
 SKIP_NAMES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock"}
 TEXT_EXTS = {
-    ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".toml", ".html", ".css", ".yml", ".yaml",
-    ".cfg", ".ini", ".txt", ".md", ".conf", ".svg", ".example", "",
+    ".py",
+    ".ts",
+    ".tsx",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".cjs",
+    ".json",
+    ".toml",
+    ".html",
+    ".css",
+    ".yml",
+    ".yaml",
+    ".cfg",
+    ".ini",
+    ".txt",
+    ".md",
+    ".conf",
+    ".svg",
+    ".example",
+    "",
 }
 STACK_CONFIG = {
     "backend": {"pyproject.toml", "requirements.txt", "setup.cfg", "pytest.ini", "Dockerfile"},
     "frontend": {
-        "package.json", "tsconfig.json", "vite.config.ts", "vite.config.js", "index.html",
-        "tailwind.config.cjs", "postcss.config.cjs",
-        "tailwind.config.js", "tailwind.config.ts", "postcss.config.js", "index.css",
+        "package.json",
+        "tsconfig.json",
+        "vite.config.ts",
+        "vite.config.js",
+        "index.html",
+        "tailwind.config.cjs",
+        "postcss.config.cjs",
+        "tailwind.config.js",
+        "tailwind.config.ts",
+        "postcss.config.js",
+        "index.css",
     },
 }
 
@@ -159,7 +194,7 @@ class RoundLog:
 
 @dataclass
 class FixResult:
-    status: str                                   # ok | failed
+    status: str  # ok | failed
     rounds_used: int = 0
     tokens_used: int = 0
     error: Optional[str] = None
@@ -192,7 +227,9 @@ def gather_files(code_dir, step: StepResult, all_files: list[str]) -> list[tuple
     def priority(rel: str) -> int:
         if rel in step.suspect_files:
             return 0
-        if PurePosixPath(rel).name in config_names and (rel.startswith(stack_prefix) or "/" not in rel):
+        if PurePosixPath(rel).name in config_names and (
+            rel.startswith(stack_prefix) or "/" not in rel
+        ):
             return 1
         if rel.startswith(stack_prefix):
             return 2
@@ -203,7 +240,9 @@ def gather_files(code_dir, step: StepResult, all_files: list[str]) -> list[tuple
     for rel in sorted(all_files, key=lambda r: (priority(r), r)):
         p = code_dir / rel
         # A file named in the error is always shown, however large: it cannot be fixed unseen.
-        too_big = p.stat().st_size > (MAX_FILE_CONTEXT_BYTES if priority(rel) else 3 * MAX_FILE_CONTEXT_BYTES)
+        too_big = p.stat().st_size > (
+            MAX_FILE_CONTEXT_BYTES if priority(rel) else 3 * MAX_FILE_CONTEXT_BYTES
+        )
         if PurePosixPath(rel).suffix.lower() not in TEXT_EXTS or too_big:
             continue
         try:
@@ -269,7 +308,9 @@ def failure_signature(step: StepResult) -> str:
     """Stable fingerprint of a failure so 'same error again' is detectable (digits and paths vary)."""
     # The first lines are usually a banner that never changes; fingerprint the error lines instead.
     lines = step.output.splitlines()
-    errors = [ln for ln in lines if re.search(r"(?i)error|fail|exception|assert", ln)] or lines[-20:]
+    errors = [ln for ln in lines if re.search(r"(?i)error|fail|exception|assert", ln)] or lines[
+        -20:
+    ]
     text = re.sub(r"[0-9]+|[A-Za-z]:[\\/][^\s]*|/[^\s]*/", "#", "\n".join(errors))[:4000]
     return hashlib.sha1(f"{step.key}|{text}".encode()).hexdigest()
 
@@ -277,7 +318,10 @@ def failure_signature(step: StepResult) -> str:
 # ── Applying a patch ─────────────────────────────────────────────────────────
 _CASE_RE = re.compile(r"(?<![\w.])(?:it|test)\s*\(|^\s*(?:async\s+)?def\s+test_", re.M)
 _ASSERT_RE = re.compile(r"(?<![\w.])expect\s*\(|^\s*assert\b", re.M)
-_CHEAT_RE = re.compile(r"\.(?:skip|only|todo)\b|\bxit\s*\(|pytest\.(?:mark\.)?(?:skip|xfail)|expect\(\s*true\s*\)|^\s*assert\s+True\b", re.M)
+_CHEAT_RE = re.compile(
+    r"\.(?:skip|only|todo)\b|\bxit\s*\(|pytest\.(?:mark\.)?(?:skip|xfail)|expect\(\s*true\s*\)|^\s*assert\s+True\b",
+    re.M,
+)
 
 
 def weakens_tests(old: str, new: str) -> Optional[str]:
@@ -293,8 +337,11 @@ def weakens_tests(old: str, new: str) -> Optional[str]:
 def is_test_path(rel: str) -> bool:
     p = PurePosixPath(rel.lower())
     return (
-        "tests" in p.parts or "test" in p.parts
-        or p.name.startswith("test_") or ".test." in p.name or ".spec." in p.name
+        "tests" in p.parts
+        or "test" in p.parts
+        or p.name.startswith("test_")
+        or ".test." in p.name
+        or ".spec." in p.name
     )
 
 
@@ -308,7 +355,11 @@ def apply_patch(project_dir, code_dir, data: dict, round_no: int, entry: RoundLo
 
     pending: list[tuple[str, str]] = []
     for item in files:
-        if not isinstance(item, dict) or not isinstance(item.get("path"), str) or not isinstance(item.get("content"), str):
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("path"), str)
+            or not isinstance(item.get("content"), str)
+        ):
             entry.rejected[str(item)[:80]] = "malformed entry"
             continue
         try:
@@ -325,7 +376,9 @@ def apply_patch(project_dir, code_dir, data: dict, round_no: int, entry: RoundLo
             if removed:
                 log.warning("%s: removed npm lifecycle scripts: %s", rel, ", ".join(removed))
         if is_test_path(rel) and (code_dir / rel).is_file():
-            problem = weakens_tests((code_dir / rel).read_text(encoding="utf-8", errors="replace"), content)
+            problem = weakens_tests(
+                (code_dir / rel).read_text(encoding="utf-8", errors="replace"), content
+            )
             if problem:
                 entry.rejected[rel] = problem
                 continue
@@ -338,7 +391,11 @@ def apply_patch(project_dir, code_dir, data: dict, round_no: int, entry: RoundLo
     for rel, content in pending:
         target = code_dir / rel
         if target.is_file():
-            safe_write_text(project_dir / "_fix_backup" / f"round-{round_no}", rel, target.read_text(encoding="utf-8"))
+            safe_write_text(
+                project_dir / "_fix_backup" / f"round-{round_no}",
+                rel,
+                target.read_text(encoding="utf-8"),
+            )
         safe_write_text(code_dir, rel, content)
         entry.written.append(rel)
 
@@ -352,7 +409,11 @@ def apply_patch(project_dir, code_dir, data: dict, round_no: int, entry: RoundLo
         if is_test_path(rel):
             entry.rejected[rel] = "deleting test files is not allowed"
         elif target.is_file():
-            safe_write_text(project_dir / "_fix_backup" / f"round-{round_no}", rel, target.read_text(encoding="utf-8"))
+            safe_write_text(
+                project_dir / "_fix_backup" / f"round-{round_no}",
+                rel,
+                target.read_text(encoding="utf-8"),
+            )
             target.unlink()
             entry.deleted.append(rel)
         else:
@@ -368,12 +429,19 @@ async def _ask(llm, prompt: str, tokens: list[int]) -> str:
             raise RuntimeError(f"fixer token budget of {TOKEN_BUDGET} exhausted")
         try:
             res = await asyncio.wait_for(
-                llm.generate(system=FIX_PROMPT, user=prompt, temperature=0.1, json_mode=True, max_tokens=budget),
+                llm.generate(
+                    system=FIX_PROMPT,
+                    user=prompt,
+                    temperature=0.1,
+                    json_mode=True,
+                    max_tokens=budget,
+                ),
                 timeout=FIX_LLM_TIMEOUT_S,
             )
             tokens[0] += res.total_tokens
             if res.truncated:
-                async def more(p: str):
+
+                async def more(p: str, budget=budget):
                     r = await asyncio.wait_for(
                         llm.generate(system=FIX_PROMPT, user=p, temperature=0.1, max_tokens=budget),
                         timeout=FIX_LLM_TIMEOUT_S,
@@ -382,10 +450,14 @@ async def _ask(llm, prompt: str, tokens: list[int]) -> str:
                     return r
 
                 res = await finish_truncated(more, prompt, res)
-            if res.truncated:       # still unfinished after continuing: ask for more room and less output
+            if (
+                res.truncated
+            ):  # still unfinished after continuing: ask for more room and less output
                 budget = min(32_000, budget * 2)
-                prompt += ("\nYour last reply was cut off. Return at most 3 files, the most important ones first; "
-                           "the rest can be fixed in the next round.")
+                prompt += (
+                    "\nYour last reply was cut off. Return at most 3 files, the most important ones first; "
+                    "the rest can be fixed in the next round."
+                )
                 raise LLMError("patch was cut off at the token limit", retryable=True)
             return res.text
         except (asyncio.TimeoutError, LLMError) as e:
@@ -407,7 +479,7 @@ async def _fix_one(
     round_no: int,
     tokens: list[int],
     prev_attempts: Optional[list[RoundLog]] = None,
-    environment:str = ""
+    environment: str = "",
 ) -> RoundLog:
     entry = RoundLog(round=round_no, stack=step.stack, step=step.key)
     try:
@@ -418,18 +490,18 @@ async def _fix_one(
             gather_files(code_dir, step, tree),
             tree,
             prev_attempts=prev_attempts,
-            environment =environment,
+            environment=environment,
         )
         data = None
         feedback = ""
-        for attempt in range(2):                                   # one retry if the reply is not usable JSON
+        for _attempt in range(2):  # one retry if the reply is not usable JSON
             text = await _ask(llm, prompt + feedback, tokens)
             try:
                 data = extract_json(text)
                 if not isinstance(data, dict):
                     raise ValueError("response is not a JSON object")
                 break
-            except ValueError as e:                                # includes json.JSONDecodeError
+            except ValueError as e:  # includes json.JSONDecodeError
                 data = None
                 feedback = f"\n\nYour previous reply was rejected: {e}. Return only the JSON object described above."
         if data is None:
@@ -449,8 +521,7 @@ def _summarize_last_diagnoses(entries: list[RoundLog], limit: int = 3) -> str:
         return "(no rounds ran)"
     tail = entries[-limit:]
     return "; ".join(
-        f"[{e.stack}/{e.step}] {(e.diagnosis or e.error or '(no diagnosis)')[:120]}"
-        for e in tail
+        f"[{e.stack}/{e.step}] {(e.diagnosis or e.error or '(no diagnosis)')[:120]}" for e in tail
     )
 
 
@@ -495,7 +566,7 @@ async def run_fixer(project_slug: str, max_rounds: int = MAX_ROUNDS) -> FixResul
             for step in report.first_failures():
                 sig = failure_signature(step)
                 seen[sig] = seen.get(sig, 0) + 1
-                if seen[sig] > 2:                                  # same failure, third time: stop trying
+                if seen[sig] > 2:  # same failure, third time: stop trying
                     stuck.add(step.stack)
                 if step.stack not in stuck:
                     targets.append(step)
@@ -507,10 +578,15 @@ async def run_fixer(project_slug: str, max_rounds: int = MAX_ROUNDS) -> FixResul
             entries = await asyncio.gather(
                 *(
                     _fix_one(
-                        llm, sdd, s, code_dir, project_dir,
-                        round_no + 1, tokens,
+                        llm,
+                        sdd,
+                        s,
+                        code_dir,
+                        project_dir,
+                        round_no + 1,
+                        tokens,
                         prev_attempts=prev_by_stack[s.stack],
-                        environment= report.environment,
+                        environment=report.environment,
                     )
                     for s in targets
                 )
@@ -532,7 +608,7 @@ async def run_fixer(project_slug: str, max_rounds: int = MAX_ROUNDS) -> FixResul
                 empty_rounds = 0
             else:
                 empty_rounds += 1
-                if empty_rounds >= 2:                              # one bad round is survivable, two in a row is not
+                if empty_rounds >= 2:  # one bad round is survivable, two in a row is not
                     result.error = "fixer produced no usable changes in two rounds in a row"
                     break
     except Exception as e:
@@ -556,7 +632,9 @@ async def run_fixer_agent(project_slug: str) -> str:
 def _main() -> None:
     from output_store import find_latest_project
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S"
+    )
     slug = sys.argv[1] if len(sys.argv) > 1 else find_latest_project()
     if not slug:
         print("No projects found.")

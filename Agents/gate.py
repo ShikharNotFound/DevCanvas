@@ -17,6 +17,7 @@ Design notes
   Run it in a container or VM if you do not trust the model's output.
 - CI=true is set so vitest/jest run once instead of sitting in watch mode.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -38,7 +39,13 @@ from output_store import get_project_dir, read_project_file, safe_join, safe_wri
 # ── Configuration ────────────────────────────────────────────────────────────
 STACKS: dict[str, list[str]] = {
     "backend": ["backend_install", "backend_import_check", "backend_test"],
-    "frontend": ["frontend_install", "frontend_typecheck", "frontend_test", "frontend_build", "frontend_style_check"],
+    "frontend": [
+        "frontend_install",
+        "frontend_typecheck",
+        "frontend_test",
+        "frontend_build",
+        "frontend_style_check",
+    ],
 }
 
 
@@ -55,7 +62,15 @@ MAX_OUTPUT_CHARS = 8_000
 HEAD_CHARS = 1_500
 
 ALLOWED_PROGRAMS = {"python", "python3", "py", "pip", "pip3", "pytest", "npm", "npx", "node"}
-DENIED_ENV_NAMES = {"PATH", "PYTHONHOME", "NODE_OPTIONS", "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "COMSPEC"}
+DENIED_ENV_NAMES = {
+    "PATH",
+    "PYTHONHOME",
+    "NODE_OPTIONS",
+    "LD_PRELOAD",
+    "LD_LIBRARY_PATH",
+    "DYLD_INSERT_LIBRARIES",
+    "COMSPEC",
+}
 SECRET_ENV_RE = re.compile(r"(?i)(key|token|secret|passw|credential)")
 SHELL_TOKENS = {"&&", "||", ";", "|", "&", ">", ">>", "<", "2>&1"}
 
@@ -80,11 +95,11 @@ class StepResult:
     key: str
     stack: str
     command: str = ""
-    status: str = "skipped"          # passed | failed | timeout | error | skipped | blocked
+    status: str = "skipped"  # passed | failed | timeout | error | skipped | blocked
     exit_code: Optional[int] = None
     seconds: float = 0.0
-    output: str = ""                 # trimmed, ANSI stripped
-    reason: str = ""                 # why skipped / blocked / error
+    output: str = ""  # trimmed, ANSI stripped
+    reason: str = ""  # why skipped / blocked / error
     suspect_files: list[str] = field(default_factory=list)
 
     @property
@@ -120,7 +135,14 @@ class GateReport:
     def summary(self) -> str:
         if self.error:
             return f"GATE ERROR: {self.error}"
-        icon = {"passed": "PASS", "failed": "FAIL", "timeout": "TIME", "error": "ERR ", "skipped": "skip", "blocked": "blkd"}
+        icon = {
+            "passed": "PASS",
+            "failed": "FAIL",
+            "timeout": "TIME",
+            "error": "ERR ",
+            "skipped": "skip",
+            "blocked": "blkd",
+        }
         lines = [f"{'PASSED' if self.passed else 'NOT PASSED'}"]
         for s in self.steps:
             extra = f"  ({s.reason})" if s.reason else ""
@@ -128,7 +150,13 @@ class GateReport:
         return "\n".join(lines)
 
     def to_dict(self) -> dict:
-        return {"passed": self.passed, "error": self.error, "commands": self.commands, "steps": [asdict(s) for s in self.steps],"environment": self.environment}
+        return {
+            "passed": self.passed,
+            "error": self.error,
+            "commands": self.commands,
+            "steps": [asdict(s) for s in self.steps],
+            "environment": self.environment,
+        }
 
 
 # ── Parsing the SDD ──────────────────────────────────────────────────────────
@@ -160,14 +188,14 @@ def parse_command(cmd: str, code_dir: Path) -> tuple[Path, dict[str, str], list[
     try:
         tokens = shlex.split(cmd, posix=True)
     except ValueError as e:
-        raise GateError(f"cannot parse command: {e}")
+        raise GateError(f"cannot parse command: {e}") from e
 
     cwd = code_dir
     if len(tokens) >= 3 and tokens[0] == "cd" and tokens[2] == "&&":
         try:
             cwd = safe_join(code_dir, tokens[1])
         except ValueError as e:
-            raise GateError(f"unsafe cd target: {e}")
+            raise GateError(f"unsafe cd target: {e}") from e
         if not cwd.is_dir():
             raise GateError(f"cd target does not exist: {tokens[1]}")
         tokens = tokens[3:]
@@ -187,7 +215,9 @@ def parse_command(cmd: str, code_dir: Path) -> tuple[Path, dict[str, str], list[
     if "/" in exe or "\\" in exe:
         raise GateError(f"use a bare program name, not a path: {exe}")
     if exe.lower().removesuffix(".exe") not in ALLOWED_PROGRAMS:
-        raise GateError(f"program not allowed: {exe} (allowed: {', '.join(sorted(ALLOWED_PROGRAMS))})")
+        raise GateError(
+            f"program not allowed: {exe} (allowed: {', '.join(sorted(ALLOWED_PROGRAMS))})"
+        )
     return cwd, env, tokens
 
 
@@ -198,7 +228,9 @@ _PART_MARKERS = {
 }
 
 
-def resolve_commands(commands: dict[str, Optional[str]], code_dir: Path) -> dict[str, Optional[str]]:
+def resolve_commands(
+    commands: dict[str, Optional[str]], code_dir: Path
+) -> dict[str, Optional[str]]:
     """
     Fit the SDD's commands to what was actually generated. The Architect often writes them as if they
     run inside backend/ or frontend/ (`pip install -r requirements.txt`), and asks for `npm ci`
@@ -211,13 +243,23 @@ def resolve_commands(commands: dict[str, Optional[str]], code_dir: Path) -> dict
         markers = _PART_MARKERS.get(part)
         if cmd and markers:
             sub = code_dir / part
-            in_subfolder = any((sub / m).is_file() for m in markers) and not any((code_dir / m).is_file() for m in markers)
+            in_subfolder = any((sub / m).is_file() for m in markers) and not any(
+                (code_dir / m).is_file() for m in markers
+            )
             # A command that already names the folder (cd, --prefix, a path) is left alone.
-            if in_subfolder and not _LEADING_CD_RE.match(cmd) and not re.search(rf"\b{part}\b", cmd):
+            if (
+                in_subfolder
+                and not _LEADING_CD_RE.match(cmd)
+                and not re.search(rf"\b{part}\b", cmd)
+            ):
                 cmd = f"cd {part} && {cmd}"
             if key == "frontend_install":
                 # Always `install`: even once a lockfile exists, `ci` fails as soon as the Fixer edits package.json.
-                cmd = re.sub(r"\bnpm((?:\s+--prefix[=\s]+\S+)?)\s+(?:ci|clean-install)\b", r"npm\1 install", cmd)
+                cmd = re.sub(
+                    r"\bnpm((?:\s+--prefix[=\s]+\S+)?)\s+(?:ci|clean-install)\b",
+                    r"npm\1 install",
+                    cmd,
+                )
         fixed[key] = cmd
     return fixed
 
@@ -239,7 +281,9 @@ def _venv_bin(venv: Path) -> Path:
     return venv / ("Scripts" if os.name == "nt" else "bin")
 
 
-GATE_PYTHON = os.getenv("DEVCANVAS_GATE_PYTHON", "3.12")      # the Python the generated project is checked with
+GATE_PYTHON = os.getenv(
+    "DEVCANVAS_GATE_PYTHON", "3.12"
+)  # the Python the generated project is checked with
 
 
 def _venv_python_version(venv: Path) -> Optional[str]:
@@ -258,20 +302,24 @@ async def ensure_venv(venv: Path) -> Path:
     if py.exists():
         if _venv_python_version(venv) == GATE_PYTHON:
             return bindir
-        shutil.rmtree(venv, ignore_errors=True)               # built with a different Python: start over
+        shutil.rmtree(venv, ignore_errors=True)  # built with a different Python: start over
 
     uv = shutil.which("uv")
-    if uv:                                                    # uv downloads the right Python by itself
+    if uv:  # uv downloads the right Python by itself
         cmd = [uv, "venv", "--seed", "--python", GATE_PYTHON, str(venv)]
-    elif shutil.which(f"python{GATE_PYTHON}"):                # e.g. python3.12 on Linux / macOS
+    elif shutil.which(f"python{GATE_PYTHON}"):  # e.g. python3.12 on Linux / macOS
         cmd = [shutil.which(f"python{GATE_PYTHON}"), "-m", "venv", str(venv)]
-    elif os.name == "nt" and shutil.which("py"):              # Windows launcher
+    elif os.name == "nt" and shutil.which("py"):  # Windows launcher
         cmd = ["py", f"-{GATE_PYTHON}", "-m", "venv", str(venv)]
     else:
-        raise GateError(f"Python {GATE_PYTHON} not found. Run:  pip install uv   (it downloads Python {GATE_PYTHON} for you)")
+        raise GateError(
+            f"Python {GATE_PYTHON} not found. Run:  pip install uv   (it downloads Python {GATE_PYTHON} for you)"
+        )
     r = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, text=True, timeout=600)
     if r.returncode != 0:
-        raise GateError(f"could not create Python {GATE_PYTHON} virtualenv: {(r.stderr or r.stdout).strip()[:300]}")
+        raise GateError(
+            f"could not create Python {GATE_PYTHON} virtualenv: {(r.stderr or r.stdout).strip()[:300]}"
+        )
     return bindir
 
 
@@ -296,23 +344,34 @@ async def capture_environment(bindir: Path, cwd: Path) -> str:
         parts.append(f"{label}: {out.strip()[:3000]}")
     return "\n".join(parts)
 
+
 def build_env(bindir: Path, overrides: dict[str, str]) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not SECRET_ENV_RE.search(k)}
     env.pop("PYTHONHOME", None)
     env["PATH"] = str(bindir) + os.pathsep + os.environ.get("PATH", "")
     env["VIRTUAL_ENV"] = str(bindir.parent)
-    env.update({
-        "PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1",
-        "CI": "true", "NO_COLOR": "1", "FORCE_COLOR": "0",
-        "npm_config_fund": "false", "npm_config_audit": "false", "npm_config_update_notifier": "false",
-    })
+    env.update(
+        {
+            "PYTHONUNBUFFERED": "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONUTF8": "1",
+            "CI": "true",
+            "NO_COLOR": "1",
+            "FORCE_COLOR": "0",
+            "npm_config_fund": "false",
+            "npm_config_audit": "false",
+            "npm_config_update_notifier": "false",
+        }
+    )
     env.update(overrides)
     return env
 
 
 def resolve_program(name: str, env: dict[str, str]) -> Optional[str]:
     base = name.lower().removesuffix(".exe")
-    for cand in {"python3": ["python3", "python"], "py": ["python"], "pip3": ["pip3", "pip"]}.get(base, [base]):
+    for cand in {"python3": ["python3", "python"], "py": ["python"], "pip3": ["pip3", "pip"]}.get(
+        base, [base]
+    ):
         found = shutil.which(cand, path=env["PATH"])
         if found:
             return found
@@ -341,16 +400,27 @@ async def _pump(stream: asyncio.StreamReader, buf: bytearray) -> None:
         if not chunk:
             return
         buf.extend(chunk)
-        if len(buf) > 4_000_000:                      # runaway output: keep the tail only
+        if len(buf) > 4_000_000:  # runaway output: keep the tail only
             del buf[:2_000_000]
 
 
-async def run_process(argv: list[str], cwd: Path, env: dict[str, str], timeout: float) -> tuple[Optional[int], str, bool]:
+async def run_process(
+    argv: list[str], cwd: Path, env: dict[str, str], timeout: float
+) -> tuple[Optional[int], str, bool]:
     """-> (exit code or None, combined output, timed_out)."""
-    kwargs: dict = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+    kwargs: dict = (
+        {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+        if os.name == "nt"
+        else {"start_new_session": True}
+    )
     proc = await asyncio.create_subprocess_exec(
-        *argv, cwd=str(cwd), env=env, stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, **kwargs,
+        *argv,
+        cwd=str(cwd),
+        env=env,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+        **kwargs,
     )
     buf = bytearray()
     pump = asyncio.create_task(_pump(proc.stdout, buf))  # type: ignore[arg-type]
@@ -366,10 +436,10 @@ async def run_process(argv: list[str], cwd: Path, env: dict[str, str], timeout: 
             except asyncio.TimeoutError:
                 pass
         try:
-            await asyncio.wait_for(pump, 5)           # a grandchild holding the pipe open must not hang us
+            await asyncio.wait_for(pump, 5)  # a grandchild holding the pipe open must not hang us
         except asyncio.TimeoutError:
             pump.cancel()
-    except asyncio.CancelledError:                    # Ctrl+C: don't leave the command running
+    except asyncio.CancelledError:  # Ctrl+C: don't leave the command running
         _kill_tree(proc)
         pump.cancel()
         raise
@@ -382,7 +452,9 @@ def trim_output(text: str) -> str:
     if len(text) <= MAX_OUTPUT_CHARS:
         return text
     tail = MAX_OUTPUT_CHARS - HEAD_CHARS
-    return f"{text[:HEAD_CHARS]}\n...[{len(text) - MAX_OUTPUT_CHARS} chars omitted]...\n{text[-tail:]}"
+    return (
+        f"{text[:HEAD_CHARS]}\n...[{len(text) - MAX_OUTPUT_CHARS} chars omitted]...\n{text[-tail:]}"
+    )
 
 
 def find_suspect_files(output: str, code_dir: Path, cwd: Path, limit: int = 8) -> list[str]:
@@ -400,7 +472,11 @@ def find_suspect_files(output: str, code_dir: Path, cwd: Path, limit: int = 8) -
                 rel = cand.relative_to(root).as_posix()
             except (ValueError, OSError):
                 continue
-            if cand.is_file() and rel not in found and not any(x in f"/{rel}/" for x in IGNORED_PARTS):
+            if (
+                cand.is_file()
+                and rel not in found
+                and not any(x in f"/{rel}/" for x in IGNORED_PARTS)
+            ):
                 found.append(rel)
                 break
         if len(found) >= limit:
@@ -419,7 +495,7 @@ TAILWIND_CLASS_RE = re.compile(
     r"(?:scale|opacity|z|duration)-\d+|inset-0|transition-(?:all|colors|opacity|transform))$"
 )
 CLASS_ATTR_RE = re.compile(r"\bclass(?:Name)?\s*=\s*")
-MIN_UNSTYLED_CLASSES = 3             # one or two look-alike names are not proof
+MIN_UNSTYLED_CLASSES = 3  # one or two look-alike names are not proof
 
 
 def _class_values(source: str):
@@ -441,7 +517,9 @@ def _class_values(source: str):
 
 def _tailwind_configured(frontend: Path, css: str) -> bool:
     index = frontend / "index.html"
-    if index.is_file() and "cdn.tailwindcss.com" in index.read_text(encoding="utf-8", errors="replace"):
+    if index.is_file() and "cdn.tailwindcss.com" in index.read_text(
+        encoding="utf-8", errors="replace"
+    ):
         return True
     try:
         pkg = json.loads((frontend / "package.json").read_text(encoding="utf-8"))
@@ -450,22 +528,30 @@ def _tailwind_configured(frontend: Path, css: str) -> bool:
         return False
     if "tailwindcss" not in deps:
         return False
-    if "@tailwindcss/vite" in deps:                       # v4, Vite plugin
-        wired = any("@tailwindcss/vite" in p.read_text(encoding="utf-8", errors="replace")
-                    for p in frontend.glob("vite.config.*"))
-    else:                                                 # PostCSS (v3 or v4)
+    if "@tailwindcss/vite" in deps:  # v4, Vite plugin
+        wired = any(
+            "@tailwindcss/vite" in p.read_text(encoding="utf-8", errors="replace")
+            for p in frontend.glob("vite.config.*")
+        )
+    else:  # PostCSS (v3 or v4)
         wired = any(frontend.glob("postcss.config.*")) or "postcss" in pkg
     return wired and bool(re.search(r"""@tailwind\s|@import\s+["']tailwindcss""", css))
 
 
 def check_styles(code_dir: Path) -> tuple[str, str, list[str]]:
     """-> (status, message, suspect files)."""
-    frontend = code_dir / "frontend" if (code_dir / "frontend" / "package.json").is_file() else code_dir
+    frontend = (
+        code_dir / "frontend" if (code_dir / "frontend" / "package.json").is_file() else code_dir
+    )
 
     def files(*suffixes: str) -> list[Path]:
-        return [p for p in sorted(frontend.rglob("*"))
-                if p.suffix in suffixes and p.is_file()
-                and not {"node_modules", "dist", "build"} & set(p.relative_to(frontend).parts)]
+        return [
+            p
+            for p in sorted(frontend.rglob("*"))
+            if p.suffix in suffixes
+            and p.is_file()
+            and not {"node_modules", "dist", "build"} & set(p.relative_to(frontend).parts)
+        ]
 
     sources = files(".tsx", ".jsx")
     if not sources:
@@ -474,13 +560,15 @@ def check_styles(code_dir: Path) -> tuple[str, str, list[str]]:
     if _tailwind_configured(frontend, css):
         return "passed", "", []
 
-    own = set(re.findall(r"\.([A-Za-z_][\w-]*)", css))      # hand-written classes are fine
+    own = set(re.findall(r"\.([A-Za-z_][\w-]*)", css))  # hand-written classes are fine
     unstyled: set[str] = set()
     suspects: list[str] = []
     lines: list[str] = []
     for path in sources:
         text = path.read_text(encoding="utf-8", errors="replace")
-        tokens = {t for value in _class_values(text) for t in re.split(r"""[\s'"`{}()?$,]+""", value)}
+        tokens = {
+            t for value in _class_values(text) for t in re.split(r"""[\s'"`{}()?$,]+""", value)
+        }
         found = sorted(t for t in tokens - own if TAILWIND_CLASS_RE.match(t))
         if found:
             rel = path.relative_to(code_dir).as_posix()
@@ -493,7 +581,7 @@ def check_styles(code_dir: Path) -> tuple[str, str, list[str]]:
         f"Error: {len(unstyled)} Tailwind classes are used, but Tailwind is not set up, so they have no effect.\n"
         + "\n".join(lines)
         + "\nFix: follow the styling choice in the SDD. Either set up Tailwind completely (dependency, build config "
-          "and CSS import) or replace these classes with rules in the project's CSS."
+        "and CSS import) or replace these classes with rules in the project's CSS."
     )
     return "failed", message, suspects
 
@@ -509,7 +597,9 @@ async def _ensure_pytest(cwd: Path, env: dict[str, str]) -> None:
         await run_process([py, "-m", "pip", "install", "-q", "pytest"], cwd, env, INSTALL_TIMEOUT_S)
 
 
-async def _run_stack(stack: str, keys: list[str], commands: dict, code_dir: Path, bindir: Path) -> list[StepResult]:
+async def _run_stack(
+    stack: str, keys: list[str], commands: dict, code_dir: Path, bindir: Path
+) -> list[StepResult]:
     results: list[StepResult] = []
     blocked_by: Optional[str] = None
     for key in keys:
@@ -558,7 +648,11 @@ async def _run_stack(stack: str, keys: list[str], commands: dict, code_dir: Path
             blocked_by = key
             continue
 
-        step.seconds, step.exit_code, step.output = time.monotonic() - started, code, trim_output(out)
+        step.seconds, step.exit_code, step.output = (
+            time.monotonic() - started,
+            code,
+            trim_output(out),
+        )
         if timed_out:
             step.status, step.reason = "timeout", f"timed out after {timeout}s"
         elif code == 0:
@@ -581,19 +675,26 @@ async def run_gate(project_slug: str, stacks: Optional[list[str]] = None) -> Gat
         if not code_dir.is_dir():
             raise GateError(f"{code_dir} does not exist. Run the Developer first.")
         commands = parse_commands(read_project_file(project_slug, "sdd.md"))
-        if "frontend_typecheck" not in commands and (code_dir / "frontend" / "tsconfig.json").is_file():
+        if (
+            "frontend_typecheck" not in commands
+            and (code_dir / "frontend" / "tsconfig.json").is_file()
+        ):
             commands["frontend_typecheck"] = DEFAULT_TYPECHECK
         commands = resolve_commands(commands, code_dir)
         report.commands = commands
         # A reused venv would still hold packages that were removed from (or never listed in) requirements.
         venv = project_dir / ".gate_venv"
         stamp, wanted_hash = venv / ".req_hash", _requirements_hash(code_dir)
-        if venv.exists() and (not stamp.is_file() or stamp.read_text(encoding="utf-8") != wanted_hash):
+        if venv.exists() and (
+            not stamp.is_file() or stamp.read_text(encoding="utf-8") != wanted_hash
+        ):
             shutil.rmtree(venv, ignore_errors=True)
         bindir = await ensure_venv(venv)
         stamp.write_text(wanted_hash, encoding="utf-8")
         wanted = [s for s in STACKS if stacks is None or s in stacks]
-        per_stack = await asyncio.gather(*(_run_stack(s, STACKS[s], commands, code_dir, bindir) for s in wanted))
+        per_stack = await asyncio.gather(
+            *(_run_stack(s, STACKS[s], commands, code_dir, bindir) for s in wanted)
+        )
         report.steps = [step for group in per_stack for step in group]
 
         if any(s.is_failure for s in report.steps):

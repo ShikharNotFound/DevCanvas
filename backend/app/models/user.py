@@ -1,9 +1,11 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import String, Boolean, DateTime, func, Uuid
-from sqlalchemy.orm import Mapped, mapped_column
-from app.db import Base
 from typing import Optional
+
+from app.db import Base
+from sqlalchemy import Boolean, DateTime, String, Uuid, func
+from sqlalchemy.orm import Mapped, mapped_column
+
 
 class User(Base):
     __tablename__ = "users"
