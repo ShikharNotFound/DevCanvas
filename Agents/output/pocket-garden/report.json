@@ -1,0 +1,206 @@
+{
+  "project": "pocket-garden",
+  "started": "2026-12-30T09:35:07.937425+00:00",
+  "finished": "2026-12-30T09:36:09.348908+00:00",
+  "model": "auto",
+  "sdd_sha256": "da94402eca7a519756e21af4f2f022acfbac69d03df218080dc92adcb30992da",
+  "tokens_used": 132597,
+  "result": {
+    "status": "ok",
+    "code_dir": "C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\pocket-garden\\code",
+    "written": [
+      "README.md",
+      "backend/requirements.txt",
+      "backend/app/__init__.py",
+      "backend/app/database.py",
+      "backend/app/models.py",
+      "backend/app/schemas.py",
+      "backend/app/main.py",
+      "frontend/package.json",
+      "frontend/tsconfig.json",
+      "frontend/vite.config.ts",
+      "frontend/index.html",
+      "frontend/src/index.css",
+      "frontend/src/types.ts",
+      "frontend/src/api.ts",
+      "frontend/src/main.tsx",
+      "frontend/src/App.tsx",
+      "frontend/src/components/Header.tsx",
+      "frontend/src/components/PlantCard.tsx",
+      "frontend/src/components/AddPlantModal.tsx",
+      "frontend/src/components/ConfirmModal.tsx",
+      "frontend/src/components/EmptyState.tsx",
+      "frontend/src/components/PlantSvg.tsx",
+      "frontend/.env.example",
+      ".gitignore"
+    ],
+    "rejected": {},
+    "missing": [],
+    "warnings": {},
+    "tokens_used": 132597,
+    "error": null
+  },
+  "files": [
+    {
+      "path": "README.md",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "backend/requirements.txt",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "backend/app/__init__.py",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "backend/app/database.py",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "backend/app/models.py",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "backend/app/schemas.py",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "backend/app/main.py",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "frontend/package.json",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "frontend/tsconfig.json",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "frontend/vite.config.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "frontend/index.html",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "frontend/src/index.css",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "frontend/src/types.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "frontend/src/api.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "frontend/src/main.tsx",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "frontend/src/App.tsx",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "frontend/src/components/Header.tsx",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "frontend/src/components/PlantCard.tsx",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "frontend/src/components/AddPlantModal.tsx",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "frontend/src/components/ConfirmModal.tsx",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "frontend/src/components/EmptyState.tsx",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "frontend/src/components/PlantSvg.tsx",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "frontend/.env.example",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+export const CANVAS_WIDTH: number = 800;
+export const CANVAS_HEIGHT: number = 600;
+export const MAX_SPEED: number = 80;
+export const AI_MAX_SPEED: number = 70;
+export const BOOST_MULTIPLIER: number = 1.5;
+export const GRASS_SPEED_CAP: number = 0.4;
+export const COLLISION_SPEED_PENALTY: number = 0.5;
+export const SHAKE_DURATION: number = 300;
+export const SHAKE_MAGNITUDE: number = 8;
+export const TOTAL_LAPS: number = 3;
+export const COUNTDOWN_STEPS: number = 4;
+export const BEST_TIME_KEY: string = 'racing_best_time';

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>%VITE_APP_TITLE%</title>
+  <style>
+    html, body { margin: 0; min-height: 100%; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; }
+    body { display: flex; align-items: center; justify-content: center; min-height: 100vh; overflow: hidden; }
+    #app { position: relative; width: min(100vw, 800px); aspect-ratio: 4 / 3; max-height: 100vh; }
+    #game-canvas { display: block; width: 100%; height: 100%; background: #020617; }
+    .screen { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 2rem; text-align: center; background: rgba(2, 6, 23, 0.88); }
+    .screen h1, .screen h2 { margin: 0; }
+    .screen p { margin: 0; max-width: 34rem; line-height: 1.5; }
+    button { border: 0; border-radius: 999px; padding: 0.85rem 1.5rem; font: inherit; font-weight: 700; color: #0f172a; background: #38bdf8; cursor: pointer; }
+    button:hover { background: #7dd3fc; }
+    button:focus-visible { outline: 3px solid #f8fafc; outline-offset: 3px; }
+    .hud { position: absolute; top: 1rem; left: 1rem; right: 1rem; z-index: 10; display: flex; flex-direction: column; gap: 0.5rem; pointer-events: none; }
+    .hud-row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; }
+    .hud-row span { min-width: 4.5rem; }
+    .bar { flex: 1; height: 0.75rem; border-radius: 999px; background: rgba(148, 163, 184, 0.25); overflow: hidden; }
+    .bar-fill { width: 100%; height: 100%; background: #22c55e; transition: width 120ms linear; }
+    .boss-fill { background: #ef4444; }
+    .hidden { display: none !important; }
+    @media (max-width: 600px) { .screen { padding: 1rem; } .hud-row span { min-width: 3.5rem; } }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas" width="800" height="600" aria-label="Boss Fight game canvas"></canvas>
+
+    <div id="hud" class="hud hidden">
+      <div class="hud-row"><span>Player</span><div class="bar"><div id="player-bar" class="bar-fill player-fill"></div></div><b id="player-hp"></b></div>
+      <div class="hud-row"><span>Boss</span><div class="bar"><div id="boss-bar" class="bar-fill boss-fill"></div></div><b id="boss-hp"></b></div>
+      <div class="hud-row">
+        <span id="basic-cooldown-row" class="hidden">Attack (J): <span id="basic-cooldown"></span>s</span>
+        <span id="dodge-cooldown-row" class="hidden">Dodge (K): <span id="dodge-cooldown"></span>s</span>
+        <span id="special-cooldown-row" class="hidden">Special (L): <span id="special-cooldown"></span>s</span>
+      </div>
+    </div>
+
+    <div id="start-screen" class="screen">
+      <h1>Boss Fight</h1>
+      <p>Move: A / D. Jump: W or Space. Sword: J. Dodge roll: K. Heavy strike: L.</p>
+      <button id="start-button" type="button">Start</button>
+    </div>
+
+    <div id="end-screen" class="screen hidden">
+      <h2 id="end-message">Defeat</h2>
+      <p>Press Play Again to try again.</p>
+      <button id="play-again-button" type="button">Play Again</button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

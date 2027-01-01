@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Boss Fight logo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1b1030"/>
+      <stop offset="100%" stop-color="#0a0612"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#ff5a3c" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#ff5a3c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="armor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3b2b5e"/>
+      <stop offset="100%" stop-color="#1a1226"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e8e2f5"/>
+      <stop offset="100%" stop-color="#8b83a8"/>
+    </linearGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+  </defs>
+
+  <rect x="0" y="0" width="512" height="512" rx="48" fill="url(#bg)"/>
+  <rect x="2" y="2" width="508" height="508" rx="46" fill="none" stroke="#6b5a96" stroke-width="4" opacity="0.6"/>
+
+  <ellipse cx="256" cy="230" rx="210" ry="190" fill="url(#glow)"/>
+
+  <path d="M190 168 C160 120 120 80 96 52 C140 70 190 110 214 150 Z" fill="url(#metal)"/>
+  <path d="M322 168 C352 120 392 80 416 52 C372 70 322 110 298 150 Z" fill="url(#metal)"/>
+
+  <path d="M256 118 L330 170 L360 262 L340 342 L256 382 L172 342 L152 262 L182 170 Z"
+        fill="url(#armor)" stroke="#6b5a96" stroke-width="4" stroke-linejoin="round"/>
+
+  <path d="M256 118 L256 168 L300 150 L330 170 L300 190 L256 176 L212 190 L182 170 L212 150 L256 168 Z"
+        fill="#241a38" stroke="#6b5a96" stroke-width="3" stroke-linejoin="round"/>
+
+  <path d="M200 236 L262 218 L258 254 L204 264 Z" fill="#ffd166" filter="url(#soft)" opacity="0.9"/>
+  <path d="M312 236 L250 218 L254 254 L308 264 Z" fill="#ffd166" filter="url(#soft)" opacity="0.9"/>
+  <path d="M202 238 L258 224 L254 250 L206 258 Z" fill="#fff3c4"/>
+  <path d="M310 238 L252 224 L256 250 L306 258 Z" fill="#fff3c4"/>
+
+  <path d="M196 302 L256 332 L316 302 L300 334 L256 362 L212 334 Z"
+        fill="#2a1030" stroke="#ff5a3c" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M214 312 L256 334 L298 312 L288 330 L256 348 L224 330 Z" fill="#ff5a3c" opacity="0.85"/>
+
+  <path d="M256 382 L256 404" stroke="#6b5a96" stroke-width="4" stroke-linecap="round"/>
+
+  <text x="256" y="452" text-anchor="middle"
+        font-family="Arial Black, Helvetica, sans-serif" font-size="42" font-weight="900"
+        letter-spacing="3" fill="#f2e9ff">BOSS FIGHT</text>
+  <rect x="126" y="462" width="260" height="6" rx="3" fill="#ff5a3c"/>
+</svg>

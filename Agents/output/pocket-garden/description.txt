@@ -1,0 +1,25 @@
+Build "Pocket Garden", a web app where the user grows plants, with a Python FastAPI backend, a SQLite database and a Vite + TypeScript frontend. No login. All graphics are drawn with SVG and CSS.
+
+Features
+- The user can plant a seed by giving it a name and choosing a type: sunflower, cactus or tulip.
+- An empty or whitespace-only name is rejected with a visible error message.
+- Each plant starts at stage Seed. Watering it moves it one stage: Seed, Sprout, Bud, Bloom.
+- A plant in Bloom cannot grow further, and its water button is disabled.
+- The user can harvest a plant in Bloom, which removes it and adds one to the harvest count.
+- The user can remove any plant after confirming.
+- The garden shows the number of plants and the harvest count.
+- An empty garden shows a friendly message with a picture of an empty pot.
+- Plants, their stages and the harvest count remain after the page is reloaded.
+
+Design
+- A hand-drawn storybook look: warm paper background, deep green and terracotta, rounded serif headings.
+- Each plant type has its own recognizable shape at every stage.
+- The layout works on a desktop and on a narrow phone.
+
+Animations
+- Plants sway gently while idle.
+- Water drops fall when a plant is watered.
+- A plant grows smoothly into its next stage.
+- Petals burst when a plant is harvested.
+- New plant cards fade and slide in.
+- Animations are reduced when the user's system asks for reduced motion.

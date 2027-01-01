@@ -1,0 +1,59 @@
+[
+  {
+    "round": 101,
+    "stack": "frontend",
+    "step": "frontend_qa",
+    "diagnosis": "Multiple issues: player speed is 120 instead of 200, basic attack damage is 20 instead of 10 with 500ms cooldown, boss warningActive not being set in state, floatingTexts not being added on attack, HP not being clamped to 0, and start/play-again buttons not being properly disabled/hidden.",
+    "written": [
+      "src/game/player.ts",
+      "src/game/boss.ts",
+      "src/game/state.ts",
+      "src/main.ts",
+      "src/ui/startScreen.ts",
+      "src/ui/endScreen.ts",
+      "src/game/render.ts"
+    ],
+    "deleted": [],
+    "rejected": {},
+    "contract_issue": null,
+    "error": null
+  },
+  {
+    "round": 102,
+    "stack": "frontend",
+    "step": "frontend_qa",
+    "diagnosis": "Multiple issues: player speed is 120 instead of 200, basic attack damage is 20 instead of 10 with 500ms cooldown, boss warningActive not being set in state, floatingTexts not being added on attack, HP not being clamped to 0, and start/play-again buttons not being properly disabled/hidden.",
+    "written": [
+      "src/game/player.ts",
+      "src/game/boss.ts",
+      "src/game/state.ts",
+      "src/main.ts",
+      "src/ui/startScreen.ts",
+      "src/ui/endScreen.ts",
+      "src/game/render.ts"
+    ],
+    "deleted": [],
+    "rejected": {},
+    "contract_issue": null,
+    "error": null
+  },
+  {
+    "round": 103,
+    "stack": "frontend",
+    "step": "frontend_qa",
+    "diagnosis": "Multiple issues: player speed is 120 instead of 200, basic attack damage is 20 instead of 10 with 500ms cooldown, boss warningActive not being set in state, floatingTexts not being added on attack, HP not being clamped to 0, and start/play-again buttons not being properly disabled/hidden.",
+    "written": [
+      "src/game/player.ts",
+      "src/game/boss.ts",
+      "src/game/state.ts",
+      "src/main.ts",
+      "src/ui/startScreen.ts",
+      "src/ui/endScreen.ts",
+      "src/game/render.ts"
+    ],
+    "deleted": [],
+    "rejected": {},
+    "contract_issue": null,
+    "error": null
+  }
+]

@@ -1,0 +1,25 @@
+:root { color-scheme: dark; --g: #4ade80; }
+body { margin: 0; background: #04100a; color: #d1fae5; font-family: ui-monospace, Consolas, monospace; }
+nav, main { max-width: 68rem; margin: auto; padding: 1rem; }
+nav { display: flex; gap: 1rem; border-bottom: 1px solid #14532d; }
+a { color: var(--g); }
+button, input { font: inherit; color: inherit; background: #0a2014; border: 1px solid #166534; border-radius: 4px; padding: .5rem; }
+button { cursor: pointer; } button:disabled { opacity: .4; cursor: not-allowed; }
+button[aria-pressed='true'], .primary { background: var(--g); color: #04100a; }
+:focus-visible { outline: 2px solid #fff; }
+input[type='range'] { width: 100%; }
+.create-game, .buttons { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+.field { display: grid; } .saved, .counts { list-style: none; padding: 0; line-height: 2; }
+.counts { display: flex; flex-wrap: wrap; gap: 1rem; }
+.error { color: #fca5a5; } .banner { border: 2px solid var(--g); padding: .75rem; }
+.game { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.5rem; }
+@media (max-width: 700px) { .game { grid-template-columns: 1fr; } }
+.radar svg { width: 100%; display: block; border: 1px solid #166534; cursor: crosshair; }
+.tile { fill: #06180e; stroke: #0f3a22; stroke-width: .3; } g:hover > .tile { fill: #12472b; }
+.cursor { fill: none; stroke: #fff; stroke-width: .7; pointer-events: none; }
+.unit { animation: pop .3s ease-out; transform-origin: 5px 5px; fill: currentColor; }
+.human { color: #38bdf8; } .infected { color: #facc15; } .zombie { color: #f87171; } .wall { color: #6b7f74; }
+.unit.zombie { stroke: currentColor; stroke-width: 1.8; }
+@keyframes pop { from { transform: scale(.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .unit { animation: none; } }
+.buttons { margin-bottom: 1rem; }

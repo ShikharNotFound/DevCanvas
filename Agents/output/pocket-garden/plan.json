@@ -1,0 +1,198 @@
+{
+  "files": [
+    {
+      "path": "README.md",
+      "purpose": "Project documentation and setup instructions",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "backend/requirements.txt",
+      "purpose": "Python dependencies",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "backend/app/__init__.py",
+      "purpose": "Package initialization",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "backend/app/database.py",
+      "purpose": "SQLite connection and session management",
+      "exports": [
+        "get_session",
+        "init_db"
+      ],
+      "depends_on": [
+        "backend/app/models.py"
+      ]
+    },
+    {
+      "path": "backend/app/models.py",
+      "purpose": "SQLModel database table definitions",
+      "exports": [
+        "Plant",
+        "AppMetadata"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "backend/app/schemas.py",
+      "purpose": "Pydantic request/response models",
+      "exports": [
+        "PlantCreate",
+        "PlantRead",
+        "GardenRead",
+        "HarvestResponse"
+      ],
+      "depends_on": [
+        "backend/app/models.py"
+      ]
+    },
+    {
+      "path": "backend/app/main.py",
+      "purpose": "FastAPI application and route handlers",
+      "exports": [
+        "app"
+      ],
+      "depends_on": [
+        "backend/app/database.py",
+        "backend/app/models.py",
+        "backend/app/schemas.py"
+      ]
+    },
+    {
+      "path": "frontend/package.json",
+      "purpose": "NPM dependencies and scripts",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/tsconfig.json",
+      "purpose": "TypeScript configuration",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/vite.config.ts",
+      "purpose": "Vite build configuration",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/index.html",
+      "purpose": "HTML entry point",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/src/index.css",
+      "purpose": "Global styles and design tokens",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/src/types.ts",
+      "purpose": "Frontend TypeScript interfaces",
+      "exports": [
+        "Plant",
+        "PlantType",
+        "PlantStage",
+        "GardenResponse"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/src/api.ts",
+      "purpose": "API service layer",
+      "exports": [
+        "getGarden",
+        "createPlant",
+        "waterPlant",
+        "harvestPlant",
+        "removePlant"
+      ],
+      "depends_on": [
+        "frontend/src/types.ts"
+      ]
+    },
+    {
+      "path": "frontend/src/main.tsx",
+      "purpose": "React entry point",
+      "exports": [],
+      "depends_on": [
+        "frontend/src/App.tsx"
+      ]
+    },
+    {
+      "path": "frontend/src/App.tsx",
+      "purpose": "Main application component",
+      "exports": [],
+      "depends_on": [
+        "frontend/src/api.ts",
+        "frontend/src/components/Header.tsx",
+        "frontend/src/components/PlantCard.tsx"
+      ]
+    },
+    {
+      "path": "frontend/src/components/Header.tsx",
+      "purpose": "Header component",
+      "exports": [
+        "Header"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/src/components/PlantCard.tsx",
+      "purpose": "Individual plant card component",
+      "exports": [
+        "PlantCard"
+      ],
+      "depends_on": [
+        "frontend/src/components/PlantSvg.tsx"
+      ]
+    },
+    {
+      "path": "frontend/src/components/AddPlantModal.tsx",
+      "purpose": "Modal for adding new plants",
+      "exports": [
+        "AddPlantModal"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/src/components/ConfirmModal.tsx",
+      "purpose": "Confirmation modal for deletions",
+      "exports": [
+        "ConfirmModal"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/src/components/EmptyState.tsx",
+      "purpose": "Empty state display",
+      "exports": [
+        "EmptyState"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "frontend/src/components/PlantSvg.tsx",
+      "purpose": "SVG rendering for plant stages",
+      "exports": [
+        "PlantSvg"
+      ],
+      "depends_on": [
+        "frontend/src/types.ts"
+      ]
+    },
+    {
+      "path": "frontend/.env.example",
+      "purpose": "Environment variable template",
+      "exports": [],
+      "depends_on": []
+    }
+  ]
+}

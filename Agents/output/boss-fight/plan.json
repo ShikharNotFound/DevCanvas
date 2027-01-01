@@ -1,0 +1,156 @@
+{
+  "files": [
+    {
+      "path": "index.html",
+      "purpose": "HTML entry point for the game",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "package.json",
+      "purpose": "npm package manifest with scripts and dependencies",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "tsconfig.json",
+      "purpose": "TypeScript compiler configuration",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "vite.config.ts",
+      "purpose": "Vite build and dev server configuration",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "vitest.config.ts",
+      "purpose": "Vitest testing configuration",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": ".env.example",
+      "purpose": "Placeholder environment variables (e.g., VITE_APP_TITLE)",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "src/main.ts",
+      "purpose": "Game entry point, initializes canvas, game loop, and QA interface",
+      "exports": [
+        "initGame"
+      ],
+      "depends_on": [
+        "src/types.ts",
+        "src/game/state.ts",
+        "src/game/input.ts",
+        "src/game/player.ts",
+        "src/game/boss.ts",
+        "src/game/render.ts",
+        "src/ui/startScreen.ts",
+        "src/ui/endScreen.ts",
+        "src/styles.css"
+      ]
+    },
+    {
+      "path": "src/types.ts",
+      "purpose": "Shared TypeScript interfaces and types",
+      "exports": [
+        "GameState",
+        "PlayerState",
+        "BossState",
+        "FloatingText"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "src/game/state.ts",
+      "purpose": "Game state creation, update, and reset logic",
+      "exports": [
+        "GameState",
+        "createInitialState",
+        "updateGame",
+        "resetGame"
+      ],
+      "depends_on": [
+        "src/types.ts",
+        "src/game/input.ts",
+        "src/game/player.ts",
+        "src/game/boss.ts"
+      ]
+    },
+    {
+      "path": "src/game/input.ts",
+      "purpose": "Keyboard event handling and input state management",
+      "exports": [
+        "InputState",
+        "setupInput"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "src/game/boss.ts",
+      "purpose": "Boss AI behavior and attack timing",
+      "exports": [
+        "updateBoss"
+      ],
+      "depends_on": [
+        "src/types.ts"
+      ]
+    },
+    {
+      "path": "src/game/player.ts",
+      "purpose": "Player movement, actions, and cooldown handling",
+      "exports": [
+        "updatePlayer"
+      ],
+      "depends_on": [
+        "src/types.ts"
+      ]
+    },
+    {
+      "path": "src/game/render.ts",
+      "purpose": "Canvas rendering of game entities, UI, and effects",
+      "exports": [
+        "render"
+      ],
+      "depends_on": [
+        "src/types.ts"
+      ]
+    },
+    {
+      "path": "src/ui/startScreen.ts",
+      "purpose": "Start screen UI logic (show/hide, button handling)",
+      "exports": [
+        "initStartScreen",
+        "showStartScreen",
+        "hideStartScreen"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "src/ui/endScreen.ts",
+      "purpose": "End screen UI logic (victory/defeat overlay)",
+      "exports": [
+        "initEndScreen",
+        "showEndScreen",
+        "hideEndScreen"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "src/styles.css",
+      "purpose": "Global CSS for UI overlays and basic layout",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "src/assets/logo.svg",
+      "purpose": "Game logo graphic displayed in UI",
+      "exports": [],
+      "depends_on": []
+    }
+  ]
+}

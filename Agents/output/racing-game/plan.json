@@ -1,0 +1,229 @@
+{
+  "files": [
+    {
+      "path": "package.json",
+      "purpose": "Define project dependencies, scripts for building, starting, type-checking, and testing.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "tsconfig.json",
+      "purpose": "Configure the TypeScript compiler options for the project.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "vite.config.ts",
+      "purpose": "Configure the Vite bundler and development server.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "vitest.config.ts",
+      "purpose": "Configure the Vitest test runner.",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": ".env.example",
+      "purpose": "Placeholder for environment variables (currently empty but included for standard structure).",
+      "exports": [],
+      "depends_on": []
+    },
+    {
+      "path": "index.html",
+      "purpose": "Single page entry point displaying the game canvas.",
+      "exports": [],
+      "depends_on": [
+        "src/main.ts"
+      ]
+    },
+    {
+      "path": "src/types.ts",
+      "purpose": "Common interface types and type definitions used across the game.",
+      "exports": [
+        "GameState",
+        "Car",
+        "TrackSegment",
+        "Phase",
+        "ProjectedSegment"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "src/constants.ts",
+      "purpose": "Constant values for rendering, physical formulas, limits, and storage keys.",
+      "exports": [
+        "CANVAS_WIDTH",
+        "CANVAS_HEIGHT",
+        "MAX_SPEED",
+        "AI_MAX_SPEED",
+        "BOOST_MULTIPLIER",
+        "GRASS_SPEED_CAP",
+        "COLLISION_SPEED_PENALTY",
+        "SHAKE_DURATION",
+        "SHAKE_MAGNITUDE",
+        "TOTAL_LAPS",
+        "COUNTDOWN_STEPS",
+        "BEST_TIME_KEY"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "src/storage.ts",
+      "purpose": "Read and write the player's best race time safely using localStorage.",
+      "exports": [
+        "loadBestTime",
+        "saveBestTime"
+      ],
+      "depends_on": [
+        "src/constants.ts"
+      ]
+    },
+    {
+      "path": "src/input.ts",
+      "purpose": "Track keyboard inputs for steering, accelerating, braking, and drifting.",
+      "exports": [
+        "initInput",
+        "getKeys"
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "src/track.ts",
+      "purpose": "Build and fetch structural data (curves, bumps, triggers) for the racing track.",
+      "exports": [
+        "buildTrack",
+        "getSegmentAt"
+      ],
+      "depends_on": [
+        "src/types.ts"
+      ]
+    },
+    {
+      "path": "src/physics.ts",
+      "purpose": "Compute acceleration, centrifugal force, collision response, limits, and motion update for player car.",
+      "exports": [
+        "updatePlayerPhysics"
+      ],
+      "depends_on": [
+        "src/types.ts",
+        "src/constants.ts",
+        "src/track.ts"
+      ]
+    },
+    {
+      "path": "src/ai.ts",
+      "purpose": "Calculate and update movements and overtake intelligence of automated driver cars.",
+      "exports": [
+        "updateAiCars"
+      ],
+      "depends_on": [
+        "src/types.ts",
+        "src/constants.ts",
+        "src/track.ts"
+      ]
+    },
+    {
+      "path": "src/camera.ts",
+      "purpose": "Compute pseudo-3D road/car projected points using player height and position.",
+      "exports": [
+        "computeProjection"
+      ],
+      "depends_on": [
+        "src/types.ts",
+        "src/constants.ts"
+      ]
+    },
+    {
+      "path": "src/hud.ts",
+      "purpose": "Render telemetry values, minimap radar, progress trackers, and start/finish prompts.",
+      "exports": [
+        "renderHud"
+      ],
+      "depends_on": [
+        "src/types.ts",
+        "src/constants.ts"
+      ]
+    },
+    {
+      "path": "src/render.ts",
+      "purpose": "Execute painters algorithm drawing roads, ground, sprites, AI cars, player, and screen effects.",
+      "exports": [
+        "renderGame"
+      ],
+      "depends_on": [
+        "src/types.ts",
+        "src/constants.ts",
+        "src/camera.ts",
+        "src/hud.ts"
+      ]
+    },
+    {
+      "path": "src/game.ts",
+      "purpose": "Orchestrates top level transitions, game loop updates, and reset triggers.",
+      "exports": [
+        "createInitialState",
+        "updateGame",
+        "resetGame"
+      ],
+      "depends_on": [
+        "src/types.ts",
+        "src/constants.ts",
+        "src/physics.ts",
+        "src/ai.ts",
+        "src/track.ts"
+      ]
+    },
+    {
+      "path": "src/main.ts",
+      "purpose": "Game entry point executing initialization, loop bindings, canvas canvas capture, and QA interface.",
+      "exports": [],
+      "depends_on": [
+        "src/types.ts",
+        "src/constants.ts",
+        "src/storage.ts",
+        "src/input.ts",
+        "src/track.ts",
+        "src/render.ts",
+        "src/game.ts"
+      ]
+    },
+    {
+      "path": "src/__tests__/physics.test.ts",
+      "purpose": "Unit tests ensuring velocity updates, limits, and terrain interaction physics work correctly.",
+      "exports": [],
+      "depends_on": [
+        "src/physics.ts",
+        "src/types.ts",
+        "src/game.ts"
+      ]
+    },
+    {
+      "path": "src/__tests__/ai.test.ts",
+      "purpose": "Unit tests validating automated driver decisions, bounds correction, and overtake rules.",
+      "exports": [],
+      "depends_on": [
+        "src/ai.ts",
+        "src/types.ts",
+        "src/game.ts"
+      ]
+    },
+    {
+      "path": "src/__tests__/storage.test.ts",
+      "purpose": "Unit tests confirming try/catch performance and storage retention operations.",
+      "exports": [],
+      "depends_on": [
+        "src/storage.ts"
+      ]
+    },
+    {
+      "path": "src/__tests__/game.test.ts",
+      "purpose": "Unit tests validating loop mechanics, transitions, lap counting, and triggers.",
+      "exports": [],
+      "depends_on": [
+        "src/game.ts"
+      ]
+    }
+  ]
+}

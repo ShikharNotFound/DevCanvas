@@ -1,0 +1,39 @@
+[
+  {
+    "round": 101,
+    "stack": "frontend",
+    "step": "frontend_qa",
+    "diagnosis": "The UI test failed because the input field for plant name lacks the `maxlength=\"30\"` attribute required by FR-25.",
+    "written": [
+      "frontend/src/components/AddPlantModal.tsx"
+    ],
+    "deleted": [],
+    "rejected": {},
+    "contract_issue": null,
+    "error": null
+  },
+  {
+    "round": 102,
+    "stack": "frontend",
+    "step": "frontend_qa",
+    "diagnosis": "CHANGED NOTHING, try a different fix. The QA tests are running via Playwright's `page.request.post` with keyword argument `json=...`, but Playwright's `APIRequestContext` takes `data` instead of `json` for JSON payload in python playwright.",
+    "written": [],
+    "deleted": [],
+    "rejected": {},
+    "contract_issue": null,
+    "error": null
+  },
+  {
+    "round": 103,
+    "stack": "frontend",
+    "step": "frontend_qa",
+    "diagnosis": "The backend error response returned by FastAPI validation (HTTP 422) uses standard FastAPI error format `{'detail': [{'loc': ..., 'msg': ..., 'type': ...}]}` instead of a simple string `{'detail': 'Human-readable error message'}` or an `error` key as expected by some QA test assertions.",
+    "written": [
+      "backend/app/main.py"
+    ],
+    "deleted": [],
+    "rejected": {},
+    "contract_issue": null,
+    "error": null
+  }
+]

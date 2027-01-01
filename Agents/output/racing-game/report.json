@@ -1,0 +1,438 @@
+{
+  "project": "racing-game",
+  "started": "2026-12-26T08:56:56.705368+00:00",
+  "finished": "2026-12-26T08:59:50.875932+00:00",
+  "model": "auto",
+  "sdd_sha256": "28faab2b426d82fcd1ceeffa838548fad3b4c83fa05c8232799e65cdba0901bc",
+  "tokens_used": 164717,
+  "result": {
+    "status": "ok",
+    "code_dir": "C:\\Users\\Shikhar\\Desktop\\DevCanvas\\DevCanvas\\Agents\\output\\racing-game\\code",
+    "written": [
+      "package.json",
+      "tsconfig.json",
+      "vite.config.ts",
+      "vitest.config.ts",
+      ".env.example",
+      "index.html",
+      "src/types.ts",
+      "src/constants.ts",
+      "src/storage.ts",
+      "src/input.ts",
+      "src/track.ts",
+      "src/physics.ts",
+      "src/ai.ts",
+      "src/camera.ts",
+      "src/hud.ts",
+      "src/render.ts",
+      "src/game.ts",
+      "src/main.ts",
+      "src/__tests__/physics.test.ts",
+      "src/__tests__/ai.test.ts",
+      "src/__tests__/storage.test.ts",
+      "src/__tests__/game.test.ts",
+      ".gitignore"
+    ],
+    "rejected": {},
+    "missing": [],
+    "warnings": {
+      "src/storage.ts": [
+        "cross-ref: import './constants' does not match any file in the project"
+      ],
+      "src/track.ts": [
+        "cross-ref: import './types' does not match any file in the project"
+      ],
+      "src/physics.ts": [
+        "cross-ref: import './types' does not match any file in the project",
+        "cross-ref: import './constants' does not match any file in the project",
+        "cross-ref: import './track' does not match any file in the project"
+      ],
+      "src/ai.ts": [
+        "cross-ref: import './types' does not match any file in the project",
+        "cross-ref: import './constants' does not match any file in the project",
+        "cross-ref: import './track' does not match any file in the project"
+      ],
+      "src/camera.ts": [
+        "cross-ref: import './constants' does not match any file in the project",
+        "cross-ref: import './types' does not match any file in the project",
+        "cross-ref: import './track' does not match any file in the project"
+      ],
+      "src/hud.ts": [
+        "cross-ref: import './types' does not match any file in the project",
+        "cross-ref: import './constants' does not match any file in the project",
+        "cross-ref: import './track' does not match any file in the project"
+      ],
+      "src/render.ts": [
+        "cross-ref: import './constants' does not match any file in the project",
+        "cross-ref: import './types' does not match any file in the project",
+        "cross-ref: import './camera' does not match any file in the project",
+        "cross-ref: import './hud' does not match any file in the project"
+      ],
+      "src/game.ts": [
+        "cross-ref: import './types' does not match any file in the project",
+        "cross-ref: import './constants' does not match any file in the project",
+        "cross-ref: import './track' does not match any file in the project",
+        "cross-ref: import './physics' does not match any file in the project",
+        "cross-ref: import './ai' does not match any file in the project",
+        "cross-ref: import './input' does not match any file in the project",
+        "cross-ref: import './storage' does not match any file in the project"
+      ],
+      "src/main.ts": [
+        "cross-ref: import './game' does not match any file in the project",
+        "cross-ref: import './storage' does not match any file in the project",
+        "cross-ref: import './input' does not match any file in the project",
+        "cross-ref: import './render' does not match any file in the project",
+        "cross-ref: import './constants' does not match any file in the project",
+        "cross-ref: import './types' does not match any file in the project"
+      ],
+      "src/__tests__/physics.test.ts": [
+        "cross-ref: import '../physics' does not match any file in the project",
+        "cross-ref: import '../types' does not match any file in the project",
+        "cross-ref: import '../constants' does not match any file in the project"
+      ],
+      "src/__tests__/ai.test.ts": [
+        "cross-ref: import '../ai' does not match any file in the project",
+        "cross-ref: import '../game' does not match any file in the project"
+      ],
+      "src/__tests__/storage.test.ts": [
+        "cross-ref: import '../storage' does not match any file in the project",
+        "cross-ref: import '../constants' does not match any file in the project"
+      ],
+      "src/__tests__/game.test.ts": [
+        "cross-ref: import '../game' does not match any file in the project",
+        "cross-ref: import '../types' does not match any file in the project"
+      ]
+    },
+    "tokens_used": 164717,
+    "error": null
+  },
+  "files": [
+    {
+      "path": "package.json",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "tsconfig.json",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "vite.config.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "vitest.config.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": ".env.example",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "index.html",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "src/types.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "src/constants.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "src/storage.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './constants' does not match any file in the project"
+        }
+      ]
+    },
+    {
+      "path": "src/input.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": []
+    },
+    {
+      "path": "src/track.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './types' does not match any file in the project"
+        }
+      ]
+    },
+    {
+      "path": "src/physics.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './types' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './constants' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './track' does not match any file in the project"
+        }
+      ]
+    },
+    {
+      "path": "src/ai.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './types' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './constants' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './track' does not match any file in the project"
+        }
+      ]
+    },
+    {
+      "path": "src/camera.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './constants' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './types' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './track' does not match any file in the project"
+        }
+      ]
+    },
+    {
+      "path": "src/hud.ts",
+      "blocked": false,
+      "repairs": 1,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './types' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './constants' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './track' does not match any file in the project"
+        }
+      ]
+    },
+    {
+      "path": "src/render.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './constants' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './types' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './camera' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './hud' does not match any file in the project"
+        }
+      ]
+    },
+    {
+      "path": "src/game.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './types' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './constants' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './track' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './physics' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './ai' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './input' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './storage' does not match any file in the project"
+        }
+      ]
+    },
+    {
+      "path": "src/main.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './game' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './storage' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './input' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './render' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './constants' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import './types' does not match any file in the project"
+        }
+      ]
+    },
+    {
+      "path": "src/__tests__/physics.test.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import '../physics' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import '../types' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import '../constants' does not match any file in the project"
+        }
+      ]
+    },
+    {
+      "path": "src/__tests__/ai.test.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import '../ai' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import '../game' does not match any file in the project"
+        }
+      ]
+    },
+    {
+      "path": "src/__tests__/storage.test.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import '../storage' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import '../constants' does not match any file in the project"
+        }
+      ]
+    },
+    {
+      "path": "src/__tests__/game.test.ts",
+      "blocked": false,
+      "repairs": 0,
+      "error": null,
+      "issues": [
+        {
+          "severity": "warn",
+          "message": "cross-ref: import '../game' does not match any file in the project"
+        },
+        {
+          "severity": "warn",
+          "message": "cross-ref: import '../types' does not match any file in the project"
+        }
+      ]
+    }
+  ]
+}

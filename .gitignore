@@ -53,7 +53,10 @@ Agents/output/*/qa_ui_tests/
 Agents/output/*/qa_ui_manifest.json
 Agents/output/*/qa_ui_junit.xml
 
-Agents/output/*
+# Local assistant settings and temporary generated repair snapshots
+.claude/
+Agents/output/*/_fix_backup/
+
 
 # Editor and operating system files
 .DS_Store
