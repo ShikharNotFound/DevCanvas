@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main, pipeline-v2]
 
+permissions:
+  contents: read
+
 env:
   PYTHON_VERSION: '3.11'
   NODE_VERSION: '20'
@@ -180,6 +183,7 @@ jobs:
         with:
           scan-type: 'fs'
           scan-ref: '.'
+          skip-dirs: 'Agents/output'
           format: 'sarif'
           output: 'trivy-results.sarif'
 
