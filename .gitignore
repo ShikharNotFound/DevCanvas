@@ -63,3 +63,5 @@ Agents/output/*/_fix_backup/
 Thumbs.db
 .idea/
 .vscode/
+
+Agents/output/*/_fix_backup/
