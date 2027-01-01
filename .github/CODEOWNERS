@@ -1,0 +1,30 @@
+# CODEOWNERS
+# These users/teams will be automatically requested for review when files matching
+# these patterns are modified in a pull request.
+# See: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# Global owners - review everything
+* @ShikharNotFound
+
+# Backend - FastAPI, database, auth
+/backend/ @ShikharNotFound
+
+# Frontend - Next.js, React, UI components
+/frontend/ @ShikharNotFound
+
+# Agents - CLI pipeline, LLM agents, orchestration
+/Agents/ @ShikharNotFound
+
+# CI/CD and GitHub configuration
+/.github/ @ShikharNotFound
+
+# Documentation
+/*.md @ShikharNotFound
+
+# Configuration files
+/*.yml @ShikharNotFound
+/*.yaml @ShikharNotFound
+/*.json @ShikharNotFound
+/*.toml @ShikharNotFound
+/*.ini @ShikharNotFound
+/*.txt @ShikharNotFound

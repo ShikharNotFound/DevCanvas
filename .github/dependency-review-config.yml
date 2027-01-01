@@ -1,0 +1,38 @@
+# Dependency Review Configuration
+# See: https://github.com/actions/dependency-review-action
+
+# Fail the build if vulnerabilities are found at this severity or higher
+fail-on-severity: high
+
+# Allow specific licenses (SPDX identifiers)
+# MIT, Apache-2.0, BSD-3-Clause, BSD-2-Clause, ISC, Python-2.0 are commonly allowed
+allow-licenses:
+  - MIT
+  - Apache-2.0
+  - BSD-3-Clause
+  - BSD-2-Clause
+  - ISC
+  - Python-2.0
+  - MPL-2.0
+  - LGPL-2.1
+  - LGPL-3.0
+  - CC0-1.0
+  - Unicode-DFS-2016
+
+# Deny specific licenses
+deny-licenses:
+  - GPL-3.0
+  - AGPL-3.0
+  - SSPL-1.0
+
+# Allow specific scopes to be excluded from review (e.g., dev dependencies)
+# This is optional and can be used to exclude test/dev dependencies
+# allow-scopes:
+#   - dev
+#   - test
+#   - optional
+
+# Allow specific packages regardless of license/vulnerability
+# Use sparingly - only for packages you've manually reviewed
+# allow-packages:
+#   - package-name@version
